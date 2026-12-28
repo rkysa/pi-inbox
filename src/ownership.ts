@@ -36,7 +36,7 @@ function isProcessRunning(pid: number): boolean {
   }
 }
 
-const thisMachine: Machine = { now: Date.now, isRunning: isProcessRunning };
+const thisMachine: Machine = { now: () => Date.now(), isRunning: isProcessRunning };
 
 /** At most one session per inbox holds the current token; every check compares against the shared database. */
 export class Ownership {
