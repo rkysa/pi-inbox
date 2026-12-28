@@ -1,0 +1,149 @@
+export const INBOX_EVENTS = {
+  ready: "inbox:ready",
+  closed: "inbox:closed",
+  push: "inbox:push",
+} as const;
+
+export const PROTOCOL_VERSION = 1;
+export const MAX_MESSAGE_CHARS = 1_000_000;
+
+export type RefValue = string | number | boolean;
+
+export interface InboxMessage {
+  /** Where the message comes from, such as "chatto" or "email". */
+  source: string;
+  /** What happened, such as "mention" or "assigned". */
+  kind: string;
+  /** The provider's own stable ID. A repeated `source` + `id` is a duplicate. */
+  id: string;
+  title: string;
+  body: string;
+  sender: string;
+  /** ISO 8601. */
+  occurredAt: string;
+  url?: string;
+  /** What the provider's own tools need to act on the message, such as a room and thread ID. */
+  ref?: Record<string, RefValue>;
+}
+
+export type PushResult =
+  | { status: "accepted" }
+  | { status: "duplicate" }
+  /** Pushing the same message again cannot succeed. */
+  | { status: "invalid"; reason: string }
+  /** This session does not own the inbox. Wait for `inbox:ready`. */
+  | { status: "closed" }
+  /** The message was not stored. Try again later. */
+  | { status: "failed"; reason: string };
+
+export interface PushRequest {
+  message: InboxMessage;
+  /** Called before `emit()` returns. */
+  ack?: (result: PushResult) => void;
+}
+
+export interface ReadyEvent {
+  protocol: number;
+  projectRoot: string;
+}
+
+export interface ClosedEvent {
+  reason: "taken" | "released" | "shutdown";
+}
+
+interface Emitter {
+  emit(channel: string, data: unknown): void;
+}
+
+/** Only advance a provider's cursor when this returns "accepted", "duplicate" or "invalid". */
+export function pushMessage(events: Emitter, message: InboxMessage): PushResult {
+  let result: PushResult = { status: "closed" };
+  const request: PushRequest = { message, ack: answer => { result = answer; } };
+  events.emit(INBOX_EVENTS.push, request);
+  return result;
+}
+
+export type ParsedMessage = { ok: true; message: InboxMessage } | { ok: false; reason: string };
+
+const LABEL = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+
+class InvalidMessage extends Error {}
+
+function requireText(input: Record<string, unknown>, field: string): string {
+  const value = input[field];
+  if (typeof value !== "string") { throw new InvalidMessage(`${field} must be text`); }
+  return value;
+}
+
+function requireFilledText(input: Record<string, unknown>, field: string): string {
+  const value = requireText(input, field);
+  if (!value.trim()) { throw new InvalidMessage(`${field} must not be empty`); }
+  return value;
+}
+
+function requireLabel(input: Record<string, unknown>, field: string): string {
+  const value = requireText(input, field);
+  if (!LABEL.test(value)) {
+    throw new InvalidMessage(`${field} must be 1 to 32 lowercase letters, digits, "-" or "_"`);
+  }
+  return value;
+}
+
+function requireTimestamp(input: Record<string, unknown>, field: string): string {
+  const time = Date.parse(requireText(input, field));
+  if (Number.isNaN(time)) { throw new InvalidMessage(`${field} must be an ISO 8601 date`); }
+  return new Date(time).toISOString();
+}
+
+function optionalUrl(input: Record<string, unknown>): string | undefined {
+  if (input.url === undefined) { return undefined; }
+  const url = requireText(input, "url");
+  if (!URL.canParse(url) || !["http:", "https:"].includes(new URL(url).protocol)) {
+    throw new InvalidMessage("url must be an http(s) address");
+  }
+  return url;
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const isRefValue = (value: unknown): value is RefValue =>
+  typeof value === "string" || typeof value === "boolean" || Number.isFinite(value);
+
+function optionalRef(input: Record<string, unknown>): Record<string, RefValue> | undefined {
+  if (input.ref === undefined) { return undefined; }
+  if (!isRecord(input.ref) || !Object.values(input.ref).every(isRefValue)) {
+    throw new InvalidMessage("ref must be a flat object of text, numbers and booleans");
+  }
+  return input.ref as Record<string, RefValue>;
+}
+
+function toMessage(input: unknown): InboxMessage {
+  if (!isRecord(input)) { throw new InvalidMessage("message must be an object"); }
+  const url = optionalUrl(input);
+  const ref = optionalRef(input);
+  const message: InboxMessage = {
+    source: requireLabel(input, "source"),
+    kind: requireLabel(input, "kind"),
+    id: requireFilledText(input, "id"),
+    title: requireFilledText(input, "title"),
+    body: requireText(input, "body"),
+    sender: requireText(input, "sender"),
+    occurredAt: requireTimestamp(input, "occurredAt"),
+    ...(url !== undefined && { url }),
+    ...(ref !== undefined && { ref }),
+  };
+  if (JSON.stringify(message).length > MAX_MESSAGE_CHARS) {
+    throw new InvalidMessage(`message is too large (over ${MAX_MESSAGE_CHARS} characters)`);
+  }
+  return message;
+}
+
+export function parseMessage(input: unknown): ParsedMessage {
+  try {
+    return { ok: true, message: toMessage(input) };
+  } catch (error) {
+    if (error instanceof InvalidMessage) { return { ok: false, reason: error.message }; }
+    throw error;
+  }
+}

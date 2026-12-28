@@ -1,0 +1,40 @@
+{
+  "name": "@ranalubis/pi-inbox",
+  "version": "0.1.0",
+  "description": "A notification inbox for the pi coding agent. Other extensions push messages into it; the agent is told when it is idle.",
+  "keywords": ["pi-package", "pi-extension", "inbox", "notifications"],
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/rkysa/pi-inbox.git" },
+  "homepage": "https://github.com/rkysa/pi-inbox#readme",
+  "bugs": { "url": "https://github.com/rkysa/pi-inbox/issues" },
+  "publishConfig": { "access": "public", "registry": "https://registry.npmjs.org/" },
+  "author": "Rana Lubis <rana.lubis@gmail.com>",
+  "type": "module",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./contract": "./src/contract.ts"
+  },
+  "files": ["src", "examples", "README.md", "LICENSE", "CHANGELOG.md"],
+  "scripts": {
+    "test": "node --experimental-strip-types --test test/*.test.ts",
+    "test:integration": "node --experimental-strip-types --test test/integration/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": { "node": ">=22.19.0" },
+  "devEngines": { "runtime": { "name": "node", "version": ">=24", "onFail": "warn" } },
+  "devDependencies": {
+    "@earendil-works/pi-coding-agent": "1.12.0",
+    "@earendil-works/pi-ai": "1.12.0",
+    "@earendil-works/pi-tui": "1.12.0",
+    "@types/node": "^24.19.2",
+    "typebox": "^1.3.27",
+    "typescript": "^7.0.2"
+  },
+  "pi": { "extensions": ["./src/index.ts"] },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*",
+    "typebox": "*"
+  }
+}
