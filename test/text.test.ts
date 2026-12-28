@@ -46,6 +46,14 @@ test("plainText normalises CRLF and lone CR to newline", () => {
   assert.equal(plainText("a\r\nb\rc\r\r\nd"), "a\nb\nc\n\nd");
 });
 
+test("plainText keeps emoji and lone surrogates next to escape sequences", () => {
+  assert.equal(plainText("👍\x1b[31mred\x1b[0m"), "👍red");
+  assert.equal(plainText("\uD83D\x1b]0;title\x07x"), "\uD83Dx");
+  assert.equal(plainText("\uDE00\x9b12my"), "\uDE00y");
+  assert.equal(plainText("\x1b[31m\uD83D\u202E"), "\uD83D");
+  assert.equal(plainText("a\x1b[31m👍\x1b[0m\x1b]0;👩‍👩‍👧\x07b"), "a👍b");
+});
+
 test("plainText removes all text direction overrides", () => {
   for (let code = 0x202a; code <= 0x202e; code++) {
     assert.equal(plainText(`a${String.fromCharCode(code)}b`), "ab");
