@@ -97,10 +97,14 @@ export class MessageStore {
     this.#forEach(numbers, "UPDATE messages SET state = 'dismissed', content = NULL, handled_at = ? WHERE number = ?", Date.now());
   }
 
-  dismissAll(): number {
+  latestNumber(): number {
+    return Number(this.#database.prepare("SELECT coalesce(max(number), 0) AS latest FROM messages").get()?.latest);
+  }
+
+  dismissUpTo(latest: number): number {
     const { changes } = this.#database
-      .prepare("UPDATE messages SET state = 'dismissed', content = NULL, handled_at = ? WHERE state != 'dismissed'")
-      .run(Date.now());
+      .prepare("UPDATE messages SET state = 'dismissed', content = NULL, handled_at = ? WHERE state != 'dismissed' AND number <= ?")
+      .run(Date.now(), latest);
     return Number(changes);
   }
 

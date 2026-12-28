@@ -83,8 +83,18 @@ test("reading, unreading and dismissing move messages between states", t => {
 test("dismissing erases the content from the database", t => {
   const { store, database } = open(t);
   store.add(message("a", { body: "secret", ref: { room: "secret" } }));
-  store.dismissAll();
+  assert.equal(store.dismissUpTo(store.latestNumber()), 1);
   assert.doesNotMatch(JSON.stringify(database.prepare("SELECT * FROM messages").all()), /secret|Title|Ana/);
+});
+
+test("clearing spares messages that arrive after the user decided", t => {
+  const { store } = open(t);
+  assert.equal(store.latestNumber(), 0);
+  store.add(message("a"));
+  const latest = store.latestNumber();
+  store.add(message("b"));
+  assert.equal(store.dismissUpTo(latest), 1);
+  assert.deepEqual(numbers(store), [2]);
 });
 
 test("each message is announced once, with totals per source", t => {
