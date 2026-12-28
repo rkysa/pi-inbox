@@ -15,6 +15,8 @@ export const UNTRUSTED_GUIDELINE =
 
 type SequenceEnd = (text: string, index: number) => number | undefined;
 
+const codeAt = (text: string, index: number): number => text.codePointAt(index) ?? -1;
+
 function removeSequences(text: string, endOf: SequenceEnd): string {
   let result = "";
   let copied = 0;
@@ -29,27 +31,27 @@ function removeSequences(text: string, endOf: SequenceEnd): string {
 }
 
 function operatingSystemCommandEnd(text: string, index: number): number | undefined {
-  const code = text.charCodeAt(index);
-  if (code === ESC && text.charCodeAt(index + 1) !== RIGHT_BRACKET) { return undefined; }
+  const code = codeAt(text, index);
+  if (code === ESC && codeAt(text, index + 1) !== RIGHT_BRACKET) { return undefined; }
   if (code !== ESC && code !== OSC) { return undefined; }
   let end = index + (code === ESC ? 2 : 1);
   while (end < text.length) {
-    const current = text.charCodeAt(end);
+    const current = codeAt(text, end);
     if (current === BEL || current === ST) { return end + 1; }
-    if (current === ESC) { return text.charCodeAt(end + 1) === BACKSLASH ? end + 2 : end; }
+    if (current === ESC) { return codeAt(text, end + 1) === BACKSLASH ? end + 2 : end; }
     end++;
   }
   return end;
 }
 
 function controlSequenceEnd(text: string, index: number): number | undefined {
-  const code = text.charCodeAt(index);
-  if (code === ESC && text.charCodeAt(index + 1) !== LEFT_BRACKET) { return undefined; }
+  const code = codeAt(text, index);
+  if (code === ESC && codeAt(text, index + 1) !== LEFT_BRACKET) { return undefined; }
   if (code !== ESC && code !== CSI) { return undefined; }
   let end = index + (code === ESC ? 2 : 1);
-  while (end < text.length && text.charCodeAt(end) >= 0x30 && text.charCodeAt(end) <= 0x3f) { end++; }
-  while (end < text.length && text.charCodeAt(end) >= 0x20 && text.charCodeAt(end) <= 0x2f) { end++; }
-  if (end < text.length && text.charCodeAt(end) >= 0x40 && text.charCodeAt(end) <= 0x7e) { end++; }
+  while (end < text.length && codeAt(text, end) >= 0x30 && codeAt(text, end) <= 0x3f) { end++; }
+  while (end < text.length && codeAt(text, end) >= 0x20 && codeAt(text, end) <= 0x2f) { end++; }
+  if (end < text.length && codeAt(text, end) >= 0x40 && codeAt(text, end) <= 0x7e) { end++; }
   return end;
 }
 
@@ -57,7 +59,7 @@ function removeCharacters(text: string, remove: (code: number) => boolean): stri
   let result = "";
   let copied = 0;
   for (let index = 0; index < text.length; index++) {
-    if (!remove(text.charCodeAt(index))) { continue; }
+    if (!remove(codeAt(text, index))) { continue; }
     result += text.slice(copied, index);
     copied = index + 1;
   }
