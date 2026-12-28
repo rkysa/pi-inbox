@@ -25,6 +25,8 @@ const rejected: [string, unknown, RegExp][] = [
   ["an unreadable date", message("1", { occurredAt: "yesterday" }), /occurredAt/],
   ["a script url", message("1", { url: "javascript:alert(1)" }), /url/],
   ["a nested ref", { ...message("1"), ref: { room: { id: 1 } } }, /ref/],
+  ["an oversized url", message("1", { url: `https://x.example/${"u".repeat(2_000)}` }), /url/],
+  ["an oversized ref", message("1", { ref: { data: "r".repeat(2_000) } }), /ref/],
   ["an oversized message", message("1", { body: "x".repeat(MAX_MESSAGE_CHARS + 1) }), /large/],
 ];
 for (const [name, input, reason] of rejected) {

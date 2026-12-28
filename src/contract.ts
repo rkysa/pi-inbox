@@ -6,6 +6,8 @@ export const INBOX_EVENTS = {
 
 export const PROTOCOL_VERSION = 1;
 export const MAX_MESSAGE_CHARS = 1_000_000;
+export const MAX_URL_CHARS = 2_000;
+export const MAX_REF_CHARS = 2_000;
 
 export type RefValue = string | number | boolean;
 
@@ -101,6 +103,7 @@ function optionalUrl(input: Record<string, unknown>): string | undefined {
   if (!URL.canParse(url) || !["http:", "https:"].includes(new URL(url).protocol)) {
     throw new InvalidMessage("url must be an http(s) address");
   }
+  if (url.length > MAX_URL_CHARS) { throw new InvalidMessage(`url must be at most ${MAX_URL_CHARS} characters`); }
   return url;
 }
 
@@ -114,6 +117,9 @@ function optionalRef(input: Record<string, unknown>): Record<string, RefValue> |
   if (input.ref === undefined) { return undefined; }
   if (!isRecord(input.ref) || !Object.values(input.ref).every(isRefValue)) {
     throw new InvalidMessage("ref must be a flat object of text, numbers and booleans");
+  }
+  if (JSON.stringify(input.ref).length > MAX_REF_CHARS) {
+    throw new InvalidMessage(`ref must be at most ${MAX_REF_CHARS} characters as JSON`);
   }
   return input.ref as Record<string, RefValue>;
 }
