@@ -179,8 +179,9 @@ export class InboxPanel implements Component {
 
   #listRow({ number, state, message }: StoredMessage, selected: boolean): string {
     const { theme } = this.#options;
+    const label = `#${number}`.padEnd(5);
     const line = [
-      `${selected ? "›" : " "} ${state === "unread" ? "●" : "○"} ${`#${number}`.padEnd(5)}`,
+      `${selected ? "›" : " "} ${state === "unread" ? "●" : "○"} ${label}`,
       column(`${message.source}/${message.kind}`, SOURCE_COLUMNS),
       column(message.sender, SENDER_COLUMNS),
       oneLine(message.title, MAX_TITLE),

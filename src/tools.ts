@@ -4,7 +4,7 @@ import { DEFAULT_LIST_LIMIT, listUnread, MAX_LIST_LIMIT, MAX_READ_COUNT, readMes
 import type { InboxSession } from "./inbox-session.ts";
 import { UNTRUSTED_GUIDELINE } from "./text.ts";
 
-const TOOL_NAMES = ["inbox_list", "inbox_read"];
+const TOOL_NAMES = new Set(["inbox_list", "inbox_read"]);
 
 const listParameters = Type.Object({
   source: Type.Optional(Type.String({ description: "Only messages from this source, for example \"email\"" })),
@@ -17,6 +17,14 @@ const readParameters = Type.Object({
 });
 
 const textResult = (text: string) => ({ content: [{ type: "text" as const, text }], details: undefined });
+
+const run = (work: () => string) => {
+  try {
+    return Promise.resolve(textResult(work()));
+  } catch (error) {
+    return Promise.reject(error);
+  }
+};
 
 export function registerInboxTools(pi: ExtensionAPI, currentSession: () => InboxSession | undefined): void {
   const ownedSession = (): InboxSession => {
@@ -36,8 +44,8 @@ export function registerInboxTools(pi: ExtensionAPI, currentSession: () => Inbox
     ],
     parameters: listParameters,
     defaultActive: false,
-    async execute(_id, params) {
-      return textResult(listUnread(ownedSession().store, params));
+    execute(_id, params) {
+      return run(() => listUnread(ownedSession().store, params));
     },
   }));
 
@@ -49,18 +57,20 @@ export function registerInboxTools(pi: ExtensionAPI, currentSession: () => Inbox
     parameters: readParameters,
     defaultActive: false,
     executionMode: "sequential",
-    async execute(_id, params) {
-      const session = ownedSession();
-      const text = readMessages(session.store, params);
-      session.refresh();
-      return textResult(text);
+    execute(_id, params) {
+      return run(() => {
+        const session = ownedSession();
+        const text = readMessages(session.store, params);
+        session.refresh();
+        return text;
+      });
     },
   }));
 }
 
 export function setInboxToolsActive(pi: ExtensionAPI, active: boolean): void {
   const before = pi.getActiveTools();
-  const others = before.filter(name => !TOOL_NAMES.includes(name));
+  const others = before.filter(name => !TOOL_NAMES.has(name));
   const after = active ? [...others, ...TOOL_NAMES] : others;
   if (after.length !== before.length) { pi.setActiveTools(after); }
 }

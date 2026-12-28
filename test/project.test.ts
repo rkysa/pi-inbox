@@ -53,3 +53,27 @@ test("projects with the same name get different databases", () => {
 test("unusual characters in a project name stay out of the path", () => {
   assert.match(inboxDatabasePath("/agent", { root: "/a/my shop!", name: "my shop!", linkedWorktree: false }), /\/my-shop-[0-9a-f]{10}\/inbox\.db$/);
 });
+
+test("every project name keeps the same database slug", () => {
+  const hash = "dc8f981898";
+  const cases: [string, string][] = [
+    ["shop", "shop"],
+    ["my shop!", "my-shop"],
+    ["---", "project"],
+    ["!!!", "project"],
+    ["", "project"],
+    ["a---b", "a---b"],
+    ["---a---", "a"],
+    ["-".repeat(200), "project"],
+    [`a${"-".repeat(200)}b`, `a${"-".repeat(200)}b`],
+    [`${"-".repeat(100)}!${"-".repeat(100)}`, "project"],
+    ["__proto__.x", "__proto__.x"],
+    [".", "."],
+    ["-.-", "."],
+    ["🚀 café", "caf"],
+  ];
+  for (const [name, slug] of cases) {
+    const path = inboxDatabasePath("/agent", { root: "/a/root", name, linkedWorktree: false });
+    assert.equal(path, `/agent/inbox/${slug}-${hash}/inbox.db`, JSON.stringify(name));
+  }
+});
