@@ -131,7 +131,10 @@ export class InboxSession {
 
   status(): InboxStatus {
     const owner = this.#ownership.current();
-    const role = this.#ownership.isMine() ? "owner" : owner ? "observer" : "vacant";
+    let role: InboxStatus["role"];
+    if (this.#ownership.isMine()) { role = "owner"; }
+    else if (owner) { role = "observer"; }
+    else { role = "vacant"; }
     return { role, ownerName: owner?.sessionName, unread: this.store.unreadCount(), paused: this.store.isPaused() };
   }
 
