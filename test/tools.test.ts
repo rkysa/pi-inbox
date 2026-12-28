@@ -27,14 +27,6 @@ function promiseResult(run: () => Promise<unknown>): Promise<unknown> {
 const invoke = (tool: ToolDefinition, params: unknown): Promise<unknown> =>
   tool.execute("call", params as never, undefined, undefined, {} as never);
 
-async function expectRejection(result: Promise<unknown>, pattern: RegExp, label: string): Promise<void> {
-  try {
-    await assert.rejects(result, pattern);
-  } catch (error) {
-    throw new Error(`${label}: expected rejection matching ${pattern}`, { cause: error });
-  }
-}
-
 const calls = [
   ["inbox_list", {}],
   ["inbox_read", { numbers: [1] }],
@@ -45,7 +37,11 @@ test("tools return rejected promises when the session does not own the inbox", a
     const tool = registeredTool(() => undefined, name);
     const result = promiseResult(() => invoke(tool, params));
     assert.ok(result instanceof Promise);
-    await expectRejection(result, /does not own the project's inbox/, name);
+    try {
+      await assert.rejects(result, /does not own the project's inbox/);
+    } catch (error) {
+      throw new Error(`${name}: expected an ownership rejection`, { cause: error });
+    }
   }
 });
 
@@ -59,7 +55,11 @@ test("tools return rejected promises when reading the inbox fails", async () => 
     const tool = registeredTool(() => session, name);
     const result = promiseResult(() => invoke(tool, params));
     assert.ok(result instanceof Promise);
-    await expectRejection(result, /database unavailable/, name);
+    try {
+      await assert.rejects(result, /database unavailable/);
+    } catch (error) {
+      throw new Error(`${name}: expected a read failure rejection`, { cause: error });
+    }
   }
 });
 
@@ -76,7 +76,11 @@ test("inbox_read returns a rejected promise when refreshing fails", async () => 
   const tool = registeredTool(() => session, "inbox_read");
   const result = promiseResult(() => invoke(tool, { numbers: [1] }));
   assert.ok(result instanceof Promise);
-  await expectRejection(result, /refresh failed/, "inbox_read");
+  try {
+    await assert.rejects(result, /refresh failed/);
+  } catch (error) {
+    throw new Error("inbox_read: expected a refresh failure rejection", { cause: error });
+  }
 });
 
 test("setInboxToolsActive preserves other tools and appends inbox tools in order", () => {
