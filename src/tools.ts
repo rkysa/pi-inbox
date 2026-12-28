@@ -18,6 +18,14 @@ const readParameters = Type.Object({
 
 const textResult = (text: string) => ({ content: [{ type: "text" as const, text }], details: undefined });
 
+const run = (work: () => string) => {
+  try {
+    return Promise.resolve(textResult(work()));
+  } catch (error) {
+    return Promise.reject(error);
+  }
+};
+
 export function registerInboxTools(pi: ExtensionAPI, currentSession: () => InboxSession | undefined): void {
   const ownedSession = (): InboxSession => {
     const session = currentSession();
@@ -36,8 +44,8 @@ export function registerInboxTools(pi: ExtensionAPI, currentSession: () => Inbox
     ],
     parameters: listParameters,
     defaultActive: false,
-    async execute(_id, params) {
-      return textResult(listUnread(ownedSession().store, params));
+    execute(_id, params) {
+      return run(() => listUnread(ownedSession().store, params));
     },
   }));
 
@@ -49,11 +57,13 @@ export function registerInboxTools(pi: ExtensionAPI, currentSession: () => Inbox
     parameters: readParameters,
     defaultActive: false,
     executionMode: "sequential",
-    async execute(_id, params) {
-      const session = ownedSession();
-      const text = readMessages(session.store, params);
-      session.refresh();
-      return textResult(text);
+    execute(_id, params) {
+      return run(() => {
+        const session = ownedSession();
+        const text = readMessages(session.store, params);
+        session.refresh();
+        return text;
+      });
     },
   }));
 }
