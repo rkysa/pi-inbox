@@ -152,6 +152,7 @@ With `@honcho-ai/pi-honcho` 1.1.1, each wake-up logs an error from that extensio
 npm install
 npm run typecheck
 npm test
+npm run test:coverage
 npm run test:integration
 ```
 
