@@ -55,7 +55,8 @@ function messageHeader(message: InboxMessage): string {
 }
 
 function messageBlock({ number, message }: StoredMessage, body: string): string {
-  return `Message #${number}\n${fenceUntrusted(`${messageHeader(message)}\n\n${body}`)}`;
+  const fenced = fenceUntrusted(`${messageHeader(message)}\n\n${body}`);
+  return `Message #${number}\n${fenced}`;
 }
 
 function spend(budget: TextLimits, text: string): TextLimits {
