@@ -1,7 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { getAgentDir, type ExtensionAPI, type ExtensionContext, type SessionStartEvent } from "@earendil-works/pi-coding-agent";
 import { completeAction, parseAction, runAction, USAGE } from "./command.ts";
-import { INBOX_EVENTS, type PushRequest } from "./contract.ts";
+import { INBOX_EVENTS, type PushRequest, type PushResult } from "./contract.ts";
 import { openDatabase } from "./database.ts";
 import { InboxSession, type InboxHost, type SessionStart } from "./inbox-session.ts";
 import { MessageStore } from "./message-store.ts";
@@ -38,6 +38,17 @@ function createHost(pi: ExtensionAPI, ctx: ExtensionContext): InboxHost {
   };
 }
 
+/** The database must be closed even when it is too broken to give up ownership in it. */
+function closeInbox({ session, database }: OpenInbox, { quitting }: { quitting: boolean }): void {
+  try {
+    session.close(quitting);
+  } catch {
+    // A dead process no longer counts as the owner, so an unreleased claim expires by itself.
+  } finally {
+    database.close();
+  }
+}
+
 function openInbox(pi: ExtensionAPI, ctx: ExtensionContext, project: Project): OpenInbox {
   const database = openDatabase(inboxDatabasePath(getAgentDir(), project));
   const session = new InboxSession({
@@ -53,11 +64,18 @@ export default function inbox(pi: ExtensionAPI): void {
   let open: OpenInbox | undefined;
   let unavailable = "The inbox is not open yet.";
 
+  function close(options: { quitting: boolean }): void {
+    const closing = open;
+    open = undefined;
+    if (closing) { closeInbox(closing, options); }
+  }
+
   registerInboxTools(pi, () => open?.session);
 
   pi.events.on(INBOX_EVENTS.push, data => {
     const request = data as Partial<PushRequest> | undefined;
-    request?.ack?.(open?.session.push(request.message) ?? { status: "closed" });
+    const result: PushResult = open?.session.push(request?.message) ?? { status: "closed" };
+    request?.ack?.(result);
   });
 
   pi.on("session_start", (event, ctx) => {
@@ -76,21 +94,14 @@ export default function inbox(pi: ExtensionAPI): void {
       open = openInbox(pi, ctx, project);
       open.session.start(STARTS[event.reason]);
     } catch (error) {
+      close({ quitting: true });
       unavailable = `The inbox could not be opened: ${errorText(error)}`;
       setInboxToolsActive(pi, false);
       ctx.ui.notify(unavailable, "error");
     }
   });
 
-  pi.on("session_shutdown", event => {
-    const closing = open;
-    open = undefined;
-    try {
-      closing?.session.close(event.reason === "quit");
-    } finally {
-      closing?.database.close();
-    }
-  });
+  pi.on("session_shutdown", event => close({ quitting: event.reason === "quit" }));
 
   pi.on("session_info_changed", (_event, ctx) => { open?.session.rename(sessionName(ctx)); });
   pi.on("before_agent_start", event => { if (event.messageType === "user") { open?.session.userPrompted(); } });

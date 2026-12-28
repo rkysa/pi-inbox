@@ -38,6 +38,7 @@ export type PushResult =
   /** The message was not stored. Try again later. */
   | { status: "failed"; reason: string };
 
+/** Only move a provider's cursor forward after "accepted", "duplicate" or "invalid". */
 export interface PushRequest {
   message: InboxMessage;
   /** Called before `emit()` returns. */
@@ -51,18 +52,6 @@ export interface ReadyEvent {
 
 export interface ClosedEvent {
   reason: "taken" | "released" | "shutdown";
-}
-
-interface Emitter {
-  emit(channel: string, data: unknown): void;
-}
-
-/** Only advance a provider's cursor when this returns "accepted", "duplicate" or "invalid". */
-export function pushMessage(events: Emitter, message: InboxMessage): PushResult {
-  let result: PushResult = { status: "closed" };
-  const request: PushRequest = { message, ack: answer => { result = answer; } };
-  events.emit(INBOX_EVENTS.push, request);
-  return result;
 }
 
 export type ParsedMessage = { ok: true; message: InboxMessage } | { ok: false; reason: string };

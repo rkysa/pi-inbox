@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
-import type { InboxMessage } from "../src/contract.ts";
+import { INBOX_EVENTS, type InboxMessage, type PushRequest, type PushResult } from "../src/contract.ts";
 
 export function nth<T>(list: ArrayLike<T> | undefined, index: number): T {
   const item = list?.[index];
@@ -28,4 +28,15 @@ export function message(id: string, changes: Partial<InboxMessage> = {}): InboxM
     occurredAt: "2026-12-28T10:00:00.000Z",
     ...changes,
   };
+}
+
+interface Emitter {
+  emit(channel: string, data: unknown): void;
+}
+
+export function pushMessage(events: Emitter, item: InboxMessage): PushResult {
+  let result: PushResult = { status: "closed" };
+  const request: PushRequest = { message: item, ack: answer => { result = answer; } };
+  events.emit(INBOX_EVENTS.push, request);
+  return result;
 }

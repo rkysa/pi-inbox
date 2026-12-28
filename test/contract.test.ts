@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createEventBus } from "@earendil-works/pi-coding-agent";
-import { INBOX_EVENTS, MAX_MESSAGE_CHARS, parseMessage, pushMessage, type PushRequest } from "../src/contract.ts";
+import { MAX_MESSAGE_CHARS, parseMessage } from "../src/contract.ts";
 import { message } from "./helpers.ts";
 
 test("a complete message is accepted unchanged, with optional url and ref", () => {
@@ -36,13 +35,3 @@ for (const [name, input, reason] of rejected) {
     assert.match(parsed.ok ? "" : parsed.reason, reason);
   });
 }
-
-test("pushMessage returns the inbox's answer", () => {
-  const events = createEventBus();
-  events.on(INBOX_EVENTS.push, data => (data as PushRequest).ack?.({ status: "duplicate" }));
-  assert.deepEqual(pushMessage(events, message("1")), { status: "duplicate" });
-});
-
-test("pushMessage reports closed when no inbox extension answers", () => {
-  assert.deepEqual(pushMessage(createEventBus(), message("1")), { status: "closed" });
-});

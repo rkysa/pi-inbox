@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
-import { join } from "node:path";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
 import type { ExtensionFactory } from "@earendil-works/pi-coding-agent";
-import { INBOX_EVENTS, pushMessage, type PushResult } from "../../src/contract.ts";
-import { message } from "../helpers.ts";
+import { INBOX_EVENTS, type PushResult } from "../../src/contract.ts";
+import demoProvider from "../../examples/demo-provider.ts";
+import { findProject, inboxDatabasePath } from "../../src/project.ts";
+import { message, pushMessage } from "../helpers.ts";
 import { gitProject, startPi, until } from "./harness.ts";
 
 const inboxTools = ["inbox_list", "inbox_read"];
@@ -91,4 +95,47 @@ test("a tool call after losing the inbox fails instead of marking messages read"
   pushMessage(pi.events, message("a"));
   await until(() => model.state.callCount === 2 && session.isIdle);
   assert.doesNotMatch(JSON.stringify(session.messages), /Body a/);
+});
+
+test("an unusable database disables the inbox with a clear message and leaves pi working", async t => {
+  const project = gitProject(t);
+  const path = inboxDatabasePath(project.agentDir, findProject(project.cwd));
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, "this is not a database, but it is long enough to be mistaken for one by nobody at all");
+  const { session, pi, notices, errors } = await startPi(t, project);
+  assert.match(notices.join(), /could not be opened/);
+  assert.deepEqual(pushMessage(pi.events, message("a")), { status: "closed" });
+  await session.prompt("/inbox");
+  assert.match(notices.at(-1) ?? "", /could not be opened/);
+  assert.deepEqual(errors, []);
+});
+
+test("a start that fails halfway counts as closed, not half open", async t => {
+  const project = gitProject(t);
+  const path = inboxDatabasePath(project.agentDir, findProject(project.cwd));
+  mkdirSync(dirname(path), { recursive: true });
+  const broken = new DatabaseSync(path);
+  broken.exec("PRAGMA user_version = 1");
+  broken.close();
+  const { session, notices, errors } = await startPi(t, project);
+  await session.prompt("/inbox take");
+  assert.match(notices.at(-1) ?? "", /could not be opened/);
+  assert.deepEqual(errors, []);
+});
+
+test("the example provider delivers its waiting messages when the inbox is ready", async t => {
+  const project = gitProject(t);
+  const { session, model, notices } = await startPi(t, { ...project, provider: demoProvider, responses: [fauxAssistantMessage("Seen.")] });
+  await session.prompt("/inbox release");
+  await session.prompt("/inbox-demo Deploy finished");
+  assert.match(notices.at(-1) ?? "", /waiting/i);
+  await session.prompt("/inbox take");
+  await until(() => model.state.callCount === 1 && session.isIdle);
+  assert.match(JSON.stringify(session.messages), /1 new message \(1 demo\)/);
+});
+
+test("a push without an ack is stored too", async t => {
+  const { pi, status } = await startPi(t, gitProject(t));
+  pi.events.emit(INBOX_EVENTS.push, { message: message("a") });
+  assert.equal(status(), "inbox ● 1 unread");
 });
