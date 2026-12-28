@@ -3,7 +3,7 @@ import { test } from "node:test";
 import type { ExtensionAPI, ToolDefinition } from "@earendil-works/pi-coding-agent";
 import type { InboxSession } from "../src/inbox-session.ts";
 import type { MessageStore } from "../src/message-store.ts";
-import { registerInboxTools } from "../src/tools.ts";
+import { registerInboxTools, setInboxToolsActive } from "../src/tools.ts";
 
 function registeredTool(currentSession: () => InboxSession | undefined, name: string): ToolDefinition {
   const tools = new Map<string, ToolDefinition>();
@@ -69,4 +69,18 @@ test("inbox_read returns a rejected promise when refreshing fails", async () => 
   const result = promiseResult(() => invoke(tool, { numbers: [1] }));
   assert.ok(result instanceof Promise);
   await assert.rejects(result, /refresh failed/);
+});
+
+test("setInboxToolsActive preserves other tools and appends inbox tools in order", () => {
+  let active = ["read", "inbox_list", "bash"];
+  const pi = {
+    getActiveTools: () => active,
+    setActiveTools: (names: string[]) => { active = names; },
+  } as unknown as ExtensionAPI;
+  setInboxToolsActive(pi, false);
+  assert.deepEqual(active, ["read", "bash"]);
+  setInboxToolsActive(pi, true);
+  assert.deepEqual(active, ["read", "bash", "inbox_list", "inbox_read"]);
+  setInboxToolsActive(pi, true);
+  assert.deepEqual(active, ["read", "bash", "inbox_list", "inbox_read"]);
 });

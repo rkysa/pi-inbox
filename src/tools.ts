@@ -4,7 +4,7 @@ import { DEFAULT_LIST_LIMIT, listUnread, MAX_LIST_LIMIT, MAX_READ_COUNT, readMes
 import type { InboxSession } from "./inbox-session.ts";
 import { UNTRUSTED_GUIDELINE } from "./text.ts";
 
-const TOOL_NAMES = ["inbox_list", "inbox_read"];
+const TOOL_NAMES = new Set(["inbox_list", "inbox_read"]);
 
 const listParameters = Type.Object({
   source: Type.Optional(Type.String({ description: "Only messages from this source, for example \"email\"" })),
@@ -70,7 +70,7 @@ export function registerInboxTools(pi: ExtensionAPI, currentSession: () => Inbox
 
 export function setInboxToolsActive(pi: ExtensionAPI, active: boolean): void {
   const before = pi.getActiveTools();
-  const others = before.filter(name => !TOOL_NAMES.includes(name));
+  const others = before.filter(name => !TOOL_NAMES.has(name));
   const after = active ? [...others, ...TOOL_NAMES] : others;
   if (after.length !== before.length) { pi.setActiveTools(after); }
 }
