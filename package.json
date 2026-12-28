@@ -18,6 +18,7 @@
   "files": ["src", "examples", "README.md", "LICENSE", "CHANGELOG.md"],
   "scripts": {
     "test": "node --experimental-strip-types --test test/*.test.ts",
+    "test:coverage": "node --experimental-strip-types --experimental-test-coverage --test-coverage-include=\"src/**/*.ts\" --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=lcov.info --test test/*.test.ts",
     "test:integration": "node --experimental-strip-types --test test/integration/*.test.ts",
     "typecheck": "tsc --noEmit"
   },
