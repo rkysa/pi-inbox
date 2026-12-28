@@ -30,8 +30,16 @@ export function findProject(cwd: string): Project {
   return { root, name: basename(root) || "root", linkedWorktree: checkout !== undefined && isLinkedWorktree(checkout) };
 }
 
+function trimHyphens(text: string): string {
+  let start = 0;
+  while (start < text.length && text[start] === "-") { start++; }
+  let end = text.length;
+  while (end > start && text[end - 1] === "-") { end--; }
+  return text.slice(start, end);
+}
+
 export function inboxDatabasePath(agentDir: string, project: Project): string {
-  const slug = project.name.replace(/[^\w.-]+/g, "-").replace(/^-+|-+$/g, "") || "project";
+  const slug = trimHyphens(project.name.replace(/[^\w.-]+/g, "-")) || "project";
   const hash = createHash("sha256").update(project.root).digest("hex").slice(0, 10);
   return join(agentDir, "inbox", `${slug}-${hash}`, "inbox.db");
 }
