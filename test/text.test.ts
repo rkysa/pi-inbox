@@ -7,6 +7,54 @@ test("plainText removes terminal control sequences but keeps lines, tabs and emo
   assert.equal(plainText("safe\u202Eevil\u2066x\x9b31m"), "safeevilx");
 });
 
+test("plainText removes operating system commands with every ending and when unterminated", () => {
+  for (const ending of ["\x07", "\x1b\\", "\x9c"]) {
+    assert.equal(plainText(`a\x1b]0;title${ending}b`), "ab");
+    assert.equal(plainText(`a\x9d0;title${ending}b`), "ab");
+  }
+  assert.equal(plainText("a\x1b]0;title"), "a");
+  assert.equal(plainText("a\x1b]0;one\x1b]1;two\x07b"), "ab");
+  assert.equal(plainText("a\x1b]0;one\x1bXb"), "aXb");
+});
+
+test("plainText removes full and incomplete control sequences with either introducer", () => {
+  assert.equal(plainText("a\x1b[31mred\x1b[0mb"), "aredb");
+  assert.equal(plainText("a\x9b31mred\x9b0mb"), "aredb");
+  assert.equal(plainText("a\x1b["), "a");
+  assert.equal(plainText("a\x1b[12"), "a");
+  assert.equal(plainText("a\x9b12"), "a");
+  assert.equal(plainText("a\x1b"), "a");
+  assert.equal(plainText("a\x9b"), "a");
+  assert.equal(plainText("a\x1b[31\x1b[0mb"), "ab");
+  assert.equal(plainText("a\x1b]0;\x1b[31mb\x07c"), "abc");
+});
+
+test("plainText removes every C0, DEL and C1 character except tab and newline", () => {
+  for (let code = 0x00; code <= 0x1f; code++) {
+    let expected = "";
+    if (code === 0x09) { expected = "\t"; }
+    if (code === 0x0a || code === 0x0d) { expected = "\n"; }
+    assert.equal(plainText(String.fromCharCode(code)), expected, `C0 ${code}`);
+  }
+  for (let code = 0x7f; code <= 0x9f; code++) {
+    assert.equal(plainText(String.fromCharCode(code)), "", `C1 ${code}`);
+  }
+  assert.equal(plainText("a\tb\nc"), "a\tb\nc");
+});
+
+test("plainText normalises CRLF and lone CR to newline", () => {
+  assert.equal(plainText("a\r\nb\rc\r\r\nd"), "a\nb\nc\n\nd");
+});
+
+test("plainText removes all text direction overrides", () => {
+  for (let code = 0x202a; code <= 0x202e; code++) {
+    assert.equal(plainText(`a${String.fromCharCode(code)}b`), "ab");
+  }
+  for (let code = 0x2066; code <= 0x2069; code++) {
+    assert.equal(plainText(`a${String.fromCharCode(code)}b`), "ab");
+  }
+});
+
 test("oneLine collapses whitespace and shortens with an ellipsis", () => {
   assert.equal(oneLine("  a\n b\t c ", 20), "a b c");
   assert.equal(oneLine("abcdef", 4), "abc…");
