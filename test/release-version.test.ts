@@ -17,7 +17,8 @@ test("a release tag becomes the npm version", () => {
 test("a tag that is not a version is refused", () => {
 	for (const tag of ["", "0.5.0", "v1.2", "v01.2.3", "v1.2.3-01", "v1.2.3-", "v1.2.3+build", "patch", "v1.2.3 --tag x", "v1.2.3\nv1.2.4"]) {
 		const result = run(tag);
-		assert.notEqual(result.status, 0, `accepted ${JSON.stringify(tag)}`);
+		assert.equal(result.status, 1, `accepted ${JSON.stringify(tag)}`);
 		assert.equal(result.stdout, "");
+		assert.match(result.stderr, /^::error::Release tag /);
 	}
 });
