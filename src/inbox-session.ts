@@ -1,5 +1,5 @@
 import { announcementText } from "./announcement.ts";
-import { parseMessage, PROTOCOL_VERSION, type ClosedEvent, type PushResult, type ReadyEvent } from "./contract.ts";
+import { parseMessage, PROTOCOL_VERSION, type ChangedEvent, type ClosedEvent, type PushResult, type ReadyEvent } from "./contract.ts";
 import type { MessageStore } from "./message-store.ts";
 import { RENEW_EVERY_MS, type Ownership } from "./ownership.ts";
 import { statusLine, type InboxStatus } from "./status-line.ts";
@@ -10,6 +10,9 @@ export const POLL_MS = 1_000;
 export const BATCH_MS = 1_500;
 /** Long enough for the previous owner to notice and disconnect its providers. */
 export const HANDOVER_MS = 2 * POLL_MS;
+/** How long a provider has to acknowledge a change before it is repeated. */
+export const REDELIVER_MS = 60_000;
+const CHANGES_PER_POLL = 100;
 const KEEP_HANDLED_CONTENT_MS = 30 * 24 * 60 * 60 * 1_000;
 
 export type SessionStart = "startup" | "replaced" | "reloaded";
@@ -18,6 +21,7 @@ export type SessionStart = "startup" | "replaced" | "reloaded";
 export interface InboxHost {
   ready(event: ReadyEvent): void;
   closed(event: ClosedEvent): void;
+  changed(event: ChangedEvent): void;
   announce(text: string): void;
   setToolsActive(active: boolean): void;
   setStatus(text: string): void;
@@ -44,6 +48,9 @@ export class InboxSession {
   #providersConnected = false;
   #lastRenewal = 0;
   #errorReported = false;
+  #closed = false;
+  #lastDelivered = 0;
+  #deliveryStarted = 0;
   #poll: NodeJS.Timeout | undefined;
   #handover: NodeJS.Timeout | undefined;
 
@@ -71,6 +78,7 @@ export class InboxSession {
   }
 
   close(quitting: boolean): void {
+    this.#closed = true;
     clearInterval(this.#poll);
     this.#disconnect("shutdown");
     if (quitting) { this.#ownership.release(); }
@@ -159,6 +167,7 @@ export class InboxSession {
   #tick(): void {
     if (this.#owns) { this.#keepOwnership(); }
     if (this.#owns && this.store.hasUnannounced()) { this.#gate.request(); }
+    if (this.#providersConnected) { this.#deliverChanges(); }
     this.refresh();
   }
 
@@ -172,15 +181,34 @@ export class InboxSession {
     this.#host.notify(newOwner ? `The inbox was taken by ${oneLine(newOwner, 60)}.` : "This session no longer owns the inbox.", "warning");
   }
 
+  #deliverChanges(): void {
+    if (Date.now() - this.#deliveryStarted >= REDELIVER_MS) {
+      this.#deliveryStarted = Date.now();
+      this.#lastDelivered = 0;
+    }
+    for (const { sequence, change } of this.store.changes.pending(this.#lastDelivered, CHANGES_PER_POLL)) {
+      this.#lastDelivered = sequence;
+      this.#host.changed({ ...change, ack: () => this.#confirm(sequence) });
+    }
+  }
+
+  /** An acknowledgement that comes too late to be saved only means the next owner repeats the event. */
+  #confirm(sequence: number): void {
+    if (this.#closed) { return; }
+    this.#reportingErrors(() => this.store.changes.confirm(sequence));
+  }
+
   #becomeOwner({ newConversation }: { newConversation: boolean }): void {
     this.#owns = true;
     this.#lastRenewal = Date.now();
     this.store.eraseHandledBefore(Date.now() - KEEP_HANDLED_CONTENT_MS);
+    this.store.changes.dropBefore(Date.now() - KEEP_HANDLED_CONTENT_MS);
     if (newConversation) { this.store.announceUnreadAgain(); }
   }
 
   #connectProviders(): void {
     this.#providersConnected = true;
+    this.#deliveryStarted = 0;
     this.#host.setToolsActive(true);
     this.#host.ready({ protocol: PROTOCOL_VERSION, projectRoot: this.#projectRoot });
     this.#gate.request();

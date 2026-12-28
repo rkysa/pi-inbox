@@ -30,6 +30,7 @@ function createHost(pi: ExtensionAPI, ctx: ExtensionContext): InboxHost {
   return {
     ready: event => pi.events.emit(INBOX_EVENTS.ready, event),
     closed: event => pi.events.emit(INBOX_EVENTS.closed, event),
+    changed: event => pi.events.emit(INBOX_EVENTS.changed, event),
     announce: content => pi.sendMessage({ customType: MESSAGE_TYPE, content, display: true }, { triggerTurn: true }),
     setToolsActive: active => setInboxToolsActive(pi, active),
     setStatus: text => ctx.ui.setStatus(STATUS_KEY, text),

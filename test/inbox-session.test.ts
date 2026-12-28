@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import type { ClosedEvent, PushResult, ReadyEvent } from "../src/contract.ts";
+import type { ChangedEvent, ClosedEvent, PushResult, ReadyEvent } from "../src/contract.ts";
 import { openDatabase } from "../src/database.ts";
-import { BATCH_MS, HANDOVER_MS, InboxSession, POLL_MS, type SessionStart } from "../src/inbox-session.ts";
+import { BATCH_MS, HANDOVER_MS, InboxSession, POLL_MS, REDELIVER_MS, type SessionStart } from "../src/inbox-session.ts";
 import { MessageStore } from "../src/message-store.ts";
 import { Ownership } from "../src/ownership.ts";
-import { message, tempDir } from "./helpers.ts";
+import { message, nth, tempDir } from "./helpers.ts";
 
 const wakeDelay = POLL_MS + BATCH_MS;
 
@@ -16,7 +16,7 @@ function project(t: TestContext) {
   let nextPid = 100;
   const open = (start: SessionStart = "startup", pid = nextPid++) => {
     const database = openDatabase(path);
-    const log = { announcements: [] as string[], ready: [] as ReadyEvent[], closed: [] as ClosedEvent[], notices: [] as string[], errors: [] as string[], status: "", tools: false };
+    const log = { announcements: [] as string[], ready: [] as ReadyEvent[], closed: [] as ClosedEvent[], changed: [] as ChangedEvent[], notices: [] as string[], errors: [] as string[], status: "", tools: false };
     const pi = { idle: true };
     const store = new MessageStore(database);
     const session = new InboxSession({
@@ -26,6 +26,7 @@ function project(t: TestContext) {
       host: {
         ready: event => log.ready.push(event),
         closed: event => log.closed.push(event),
+        changed: event => log.changed.push(event),
         announce: text => { log.announcements.push(text); },
         setToolsActive: active => { log.tools = active; },
         setStatus: text => { log.status = text; },
@@ -229,8 +230,8 @@ test("a message the user marks unread is announced again, from any session", t =
   const owner = open(), other = open();
   owner.push("a");
   wait(BATCH_MS);
-  owner.store.markRead([1]);
-  other.store.markUnread([1]);
+  owner.store.markRead([1], "user");
+  other.store.markUnread([1], "user");
   wait(wakeDelay);
   assert.equal(owner.log.announcements.length, 2);
 });
@@ -248,4 +249,70 @@ test("a storage failure is reported to the provider and once to the user, and ne
   assert.equal(push("a").status, "failed");
   wait(POLL_MS * 5);
   assert.equal(log.errors.length, 1);
+});
+
+test("the owner announces changes to providers, whichever session made them", t => {
+  const { open, wait } = project(t);
+  const owner = open(), other = open();
+  owner.push("a", { ref: { room: "r1" } });
+  owner.push("b");
+  owner.store.markRead([1], "agent");
+  other.store.dismiss([2], "user");
+  wait(POLL_MS);
+  assert.deepEqual(owner.log.changed.map(({ ack: _, ...event }) => event), [
+    { source: "chatto", id: "a", state: "read", by: "agent", ref: { room: "r1" } },
+    { source: "chatto", id: "b", state: "dismissed", by: "user" },
+  ]);
+  assert.deepEqual(other.log.changed, []);
+});
+
+test("a change is repeated until a provider acknowledges it", t => {
+  const { open, wait } = project(t);
+  const { push, store, log } = open();
+  push("a");
+  store.markRead([1], "agent");
+  wait(POLL_MS * 5);
+  assert.equal(log.changed.length, 1, "a provider gets time to finish before the repeat");
+  wait(REDELIVER_MS);
+  assert.equal(log.changed.length, 2);
+  nth(log.changed, 1).ack();
+  wait(REDELIVER_MS * 3);
+  assert.equal(log.changed.length, 2);
+});
+
+test("an unacknowledged change survives a restart", t => {
+  const { open, wait } = project(t);
+  const first = open();
+  first.push("a");
+  first.store.markRead([1], "agent");
+  first.close(true);
+  const next = open();
+  wait(POLL_MS);
+  assert.deepEqual(next.log.changed.map(event => event.id), ["a"]);
+});
+
+test("a late acknowledgement counts after losing the inbox and is harmless after closing", t => {
+  const { open, wait } = project(t);
+  const owner = open(), next = open();
+  owner.push("a");
+  owner.push("b");
+  owner.store.markRead([1, 2], "agent");
+  wait(POLL_MS);
+  next.session.take();
+  wait(POLL_MS);
+  nth(owner.log.changed, 0).ack();
+  owner.close(true);
+  nth(owner.log.changed, 1).ack();
+  wait(HANDOVER_MS + POLL_MS);
+  assert.deepEqual(next.log.changed.map(event => event.id), ["b"]);
+});
+
+test("many changes are all delivered, even when nobody acknowledges them", t => {
+  const { open, wait } = project(t);
+  const { push, store, log } = open();
+  const total = 250;
+  for (let n = 0; n < total; n++) { push(`m${n}`); }
+  store.dismissUpTo(total, "user");
+  wait(POLL_MS * 5);
+  assert.equal(new Set(log.changed.map(event => event.id)).size, total);
 });

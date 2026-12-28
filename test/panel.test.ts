@@ -36,7 +36,7 @@ function open(t: TestContext, ...messages: InboxMessage[]) {
 
 test("the list shows newest first with state, source, sender and title, at any width", t => {
   const { panel, screen, store } = open(t, message("a"), message("b", { source: "email", sender: "Bob", title: "Invoice 👩‍👩‍👧" }));
-  store.markRead([1]);
+  store.markRead([1], "user");
   panel.refresh();
   const text = screen();
   assert.match(text, /This session owns the inbox · 1 unread/);

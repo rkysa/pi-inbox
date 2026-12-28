@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
 import type { ExtensionFactory } from "@earendil-works/pi-coding-agent";
-import { INBOX_EVENTS, type PushResult } from "../../src/contract.ts";
+import { INBOX_EVENTS, type ChangedEvent, type PushResult } from "../../src/contract.ts";
 import demoProvider from "../../examples/demo-provider.ts";
 import { findProject, inboxDatabasePath } from "../../src/project.ts";
 import { message, pushMessage } from "../helpers.ts";
@@ -18,7 +18,13 @@ const activeInboxTools = (names: string[]) => names.filter(name => inboxTools.in
 test("a provider's messages wake the agent once, and it lists and reads them with the tools", async t => {
   const project = gitProject(t);
   const results: PushResult[] = [];
+  const changes: ChangedEvent[] = [];
   const provider: ExtensionFactory = pi => {
+    pi.events.on(INBOX_EVENTS.changed, data => {
+      const event = data as ChangedEvent;
+      changes.push(event);
+      event.ack();
+    });
     pi.events.on(INBOX_EVENTS.ready, () => {
       for (const id of ["a", "b", "a"]) { results.push(pushMessage(pi.events, message(id, { ref: { room: "r1" } }))); }
     });
@@ -41,6 +47,7 @@ test("a provider's messages wake the agent once, and it lists and reads them wit
   assert.equal(status(), "inbox ● 0 unread");
   await sleep(3_000);
   assert.equal(model.state.callCount, 3);
+  assert.deepEqual(changes.map(({ id, state, by, ref }) => [id, state, by, ref?.room]), [["a", "read", "agent", "r1"], ["b", "read", "agent", "r1"]]);
   assert.deepEqual(errors, []);
 });
 
@@ -132,6 +139,8 @@ test("the example provider delivers its waiting messages when the inbox is ready
   await session.prompt("/inbox take");
   await until(() => model.state.callCount === 1 && session.isIdle);
   assert.match(JSON.stringify(session.messages), /1 new message \(1 demo\)/);
+  await session.prompt("/inbox clear");
+  await until(() => notices.some(notice => /demo message was dismissed by the user/i.test(notice)));
 });
 
 test("a push without an ack is stored too", async t => {

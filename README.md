@@ -60,10 +60,10 @@ Message text is written by other people, so it reaches the model inside `<untrus
 
 ## Write a provider
 
-A provider is a pi extension that uses three events on `pi.events`. It needs no runtime dependency on this package, only its types:
+A provider is a pi extension that uses four events on `pi.events`. It needs no runtime dependency on this package, only its types:
 
 ```ts
-import type { InboxMessage, PushRequest, PushResult } from "@ranalubis/pi-inbox/contract";
+import type { ChangedEvent, InboxMessage, PushRequest, PushResult } from "@ranalubis/pi-inbox/contract";
 
 export default function (pi: ExtensionAPI) {
   function push(message: InboxMessage): PushResult {
@@ -75,6 +75,14 @@ export default function (pi: ExtensionAPI) {
 
   pi.events.on("inbox:ready", () => { /* connect, and fetch what was missed */ });
   pi.events.on("inbox:closed", () => { /* disconnect */ });
+  pi.events.on("inbox:changed", async data => {
+    const change = data as ChangedEvent;
+    if (change.source !== "email") { return; }
+    try {
+      await updateServer(change); // your own code, for example mark the email as read
+      change.ack();
+    } catch { /* not acknowledged, so the inbox repeats it */ }
+  });
 }
 ```
 
@@ -85,6 +93,7 @@ export default function (pi: ExtensionAPI) {
 | `inbox:ready` | inbox → provider | `{ protocol: 1, projectRoot }` |
 | `inbox:closed` | inbox → provider | `{ reason: "taken" \| "released" \| "shutdown" }` |
 | `inbox:push` | provider → inbox | `{ message, ack? }` |
+| `inbox:changed` | inbox → everyone | `{ source, id, state, by, ref?, ack }` |
 
 Rules for providers:
 
@@ -100,13 +109,24 @@ Rules for providers:
 | `closed` | This session does not own the inbox | No, wait for `inbox:ready` |
 | `failed` | Storage problem; see `reason` | No, retry later |
 
+### React to changes
+
+`inbox:changed` tells you that a message was handled. `state` is `read`, `unread` or `dismissed`, and `by` is `agent` or `user`. `ref` is the one you pushed. New messages do not trigger it.
+
+- "Read" means that the agent or a person has seen the message, not that anyone acted on it.
+- Only the session that owns the inbox announces changes, including those made in the panel of another session. They arrive within about a second.
+- Call `ack()` only for your own `source`, once you have dealt with the change, also when you choose to ignore it. It may be called later, after a network request.
+- Without `ack()`, the event is repeated about once a minute and after a restart, for around 30 days. You can therefore get the same change twice, so handling it twice must be harmless.
+- If a message changes again before you acknowledge, only its latest state is repeated.
+- Any other extension may listen too, for example to keep a log, but must not call `ack()`.
+
 ### Message
 
 | Field | Required | Notes |
 |---|---|---|
 | `source` | yes | Where it comes from: `chatto`, `email`, `tracker`. Lowercase letters, digits, `-`, `_`, up to 32 |
 | `kind` | yes | What happened: `mention`, `assigned`. Same rules as `source` |
-| `id` | yes | Your own stable ID. The same `source` and `id` is a duplicate |
+| `id` | yes | Your own stable ID. The same `source` and `id` is a duplicate, and the first version is kept. To show an edit, push it with a new `id` |
 | `title` | yes | One line |
 | `body` | yes | Plain text; may be empty. Convert HTML first |
 | `sender` | yes | May be empty |
@@ -120,7 +140,7 @@ A whole message can be up to 1,000,000 characters.
 
 `~/.pi/agent/inbox/<project>-<hash>/inbox.db`, or under `PI_CODING_AGENT_DIR` when that is set. It is outside your repository and readable only by your user, but not encrypted. The hash comes from the project's path, so moving a project starts a new inbox.
 
-Dismissing a message erases its content. Read messages are erased after 30 days, the next time a session becomes the owner. Only the source and ID are kept, to recognise duplicates.
+Dismissing a message erases its content. Read messages are erased after 30 days, the next time a session becomes the owner. Only the source and ID are kept, to recognise duplicates. The `ref` of a change is kept until the provider acknowledges it.
 
 ## Known issue
 

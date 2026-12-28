@@ -47,7 +47,7 @@ async function clear(ctx: ExtensionCommandContext, session: InboxSession): Promi
   if (unread > 0 && !await ctx.ui.confirm("Clear the inbox?", `${unread} unread ${unread === 1 ? "message" : "messages"} will be dismissed. This cannot be undone.`)) {
     return "Nothing was cleared.";
   }
-  const dismissed = session.store.dismissUpTo(latest);
+  const dismissed = session.store.dismissUpTo(latest, "user");
   session.refresh();
   return `Dismissed ${dismissed} ${dismissed === 1 ? "message" : "messages"}.`;
 }

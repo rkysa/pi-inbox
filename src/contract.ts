@@ -2,6 +2,7 @@ export const INBOX_EVENTS = {
   ready: "inbox:ready",
   closed: "inbox:closed",
   push: "inbox:push",
+  changed: "inbox:changed",
 } as const;
 
 export const PROTOCOL_VERSION = 1;
@@ -52,6 +53,22 @@ export interface ReadyEvent {
 
 export interface ClosedEvent {
   reason: "taken" | "released" | "shutdown";
+}
+
+export type ChangedState = "read" | "unread" | "dismissed";
+export type Actor = "agent" | "user";
+
+export interface MessageChange {
+  source: string;
+  id: string;
+  state: ChangedState;
+  by: Actor;
+  ref?: Record<string, RefValue>;
+}
+
+export interface ChangedEvent extends MessageChange {
+  /** For the provider of `source` only. Until it is called, now or later, the event is repeated. */
+  ack(): void;
 }
 
 export type ParsedMessage = { ok: true; message: InboxMessage } | { ok: false; reason: string };

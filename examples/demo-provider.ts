@@ -1,9 +1,10 @@
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import type { InboxMessage, PushRequest, PushResult } from "@ranalubis/pi-inbox/contract";
+import type { ExtensionAPI, ExtensionUIContext } from "@earendil-works/pi-coding-agent";
+import type { ChangedEvent, InboxMessage, PushRequest, PushResult } from "@ranalubis/pi-inbox/contract";
 
 /** Try it with: pi -e ./src/index.ts -e ./examples/demo-provider.ts, then /inbox-demo Deploy finished */
 export default function demoProvider(pi: ExtensionAPI): void {
   const waiting: InboxMessage[] = [];
+  let ui: ExtensionUIContext | undefined;
 
   function push(message: InboxMessage): PushResult {
     let result: PushResult = { status: "closed" };
@@ -22,6 +23,15 @@ export default function demoProvider(pi: ExtensionAPI): void {
   }
 
   pi.events.on("inbox:ready", deliver);
+  pi.on("session_start", (_event, ctx) => { ui = ctx.ui; });
+
+  /** A real provider updates its server here, and acknowledges once that worked. */
+  pi.events.on("inbox:changed", data => {
+    const change = data as ChangedEvent;
+    if (change.source !== "demo" || !ui) { return; }
+    ui.notify(`Demo message was ${change.state === "unread" ? "marked unread" : change.state} by the ${change.by}.`, "info");
+    change.ack();
+  });
 
   pi.registerCommand("inbox-demo", {
     description: "Send a demo message to the inbox",

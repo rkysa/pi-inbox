@@ -146,15 +146,15 @@ export class InboxPanel implements Component {
   #toggleRead(): void {
     const stored = this.#selected();
     if (!stored) { return; }
-    if (stored.state === "unread") { this.#options.store.markRead([stored.number]); }
-    else { this.#options.store.markUnread([stored.number]); }
+    if (stored.state === "unread") { this.#options.store.markRead([stored.number], "user"); }
+    else { this.#options.store.markUnread([stored.number], "user"); }
     this.#changed();
   }
 
   #dismiss(): void {
     const stored = this.#selected();
     if (!stored) { return; }
-    this.#options.store.dismiss([stored.number]);
+    this.#options.store.dismiss([stored.number], "user");
     this.#changed();
   }
 

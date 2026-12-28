@@ -29,8 +29,8 @@ test("the same source and id is a duplicate, even after reading or dismissing", 
   store.add(message("a"));
   assert.equal(store.add(message("a", { title: "again" })), "duplicate");
   assert.equal(store.add(message("a", { source: "email" })), "accepted");
-  store.markRead([1]);
-  store.dismiss([2]);
+  store.markRead([1], "user");
+  store.dismiss([2], "user");
   assert.equal(store.add(message("a")), "duplicate");
   assert.equal(store.add(message("a", { source: "email" })), "duplicate");
 });
@@ -68,22 +68,22 @@ test("unread lists oldest first, filtered by source and limited", t => {
 test("reading, unreading and dismissing move messages between states", t => {
   const { store } = open(t);
   for (const id of ["a", "b", "c"]) { store.add(message(id)); }
-  store.markRead([1, 2]);
+  store.markRead([1, 2], "user");
   assert.deepEqual(numbers(store), [3]);
-  store.markUnread([1]);
+  store.markUnread([1], "user");
   assert.deepEqual(numbers(store), [1, 3]);
-  store.dismiss([1]);
+  store.dismiss([1], "user");
   assert.deepEqual(numbers(store), [3]);
   assert.deepEqual(store.recent(10).map(m => m.number), [3, 2]);
   assert.equal(store.find(1), undefined);
-  store.markUnread([1]);
+  store.markUnread([1], "user");
   assert.equal(store.find(1), undefined, "a dismissed message has no content left to bring back");
 });
 
 test("dismissing erases the content from the database", t => {
   const { store, database } = open(t);
   store.add(message("a", { body: "secret", ref: { room: "secret" } }));
-  assert.equal(store.dismissUpTo(store.latestNumber()), 1);
+  assert.equal(store.dismissUpTo(store.latestNumber(), "user"), 1);
   assert.doesNotMatch(JSON.stringify(database.prepare("SELECT * FROM messages").all()), /secret|Title|Ana/);
 });
 
@@ -93,7 +93,7 @@ test("clearing spares messages that arrive after the user decided", t => {
   store.add(message("a"));
   const latest = store.latestNumber();
   store.add(message("b"));
-  assert.equal(store.dismissUpTo(latest), 1);
+  assert.equal(store.dismissUpTo(latest, "user"), 1);
   assert.deepEqual(numbers(store), [2]);
 });
 
@@ -115,8 +115,8 @@ test("marking unread or a new session announces unread messages again, but never
   store.add(message("a"));
   store.add(message("b"));
   store.takeAnnouncement();
-  store.markRead([1, 2]);
-  store.markUnread([1]);
+  store.markRead([1, 2], "user");
+  store.markUnread([1], "user");
   assert.equal(store.takeAnnouncement()?.fresh, 1);
   store.announceUnreadAgain();
   assert.equal(store.takeAnnouncement()?.fresh, 1);
@@ -126,7 +126,7 @@ test("old handled messages lose their content but still count as duplicates", t 
   const { store } = open(t);
   store.add(message("a"));
   store.add(message("b"));
-  store.markRead([1]);
+  store.markRead([1], "user");
   store.eraseHandledBefore(Date.now() + 1000);
   assert.equal(store.find(1), undefined);
   assert.equal(store.find(2)?.state, "unread");
@@ -140,4 +140,15 @@ test("pausing is remembered and shared by every open session", t => {
   assert.equal(open(t, path).store.isPaused(), true);
   store.setPaused(false);
   assert.equal(store.isPaused(), false);
+});
+
+test("a version 1 database is upgraded and keeps its messages", t => {
+  const { path, database, store } = open(t);
+  store.add(message("a"));
+  database.exec("DROP TABLE changes; PRAGMA user_version = 1");
+  database.close();
+  const upgraded = open(t, path).store;
+  assert.equal(upgraded.unread().length, 1);
+  upgraded.markRead([1], "user");
+  assert.equal(upgraded.changes.pending(0, 10).length, 1);
 });

@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { InboxMessage } from "./contract.ts";
+import { ChangeLog } from "./change-log.ts";
+import type { Actor, ChangedState, InboxMessage } from "./contract.ts";
 import { inTransaction } from "./database.ts";
 
 export type MessageState = "unread" | "read";
@@ -37,16 +38,33 @@ interface MessageRow {
 const COLUMNS = "number, state, received_at, content";
 const NO_LIMIT = -1;
 
+const TRANSITIONS: Record<ChangedState, { allowed: string; update: string }> = {
+  read: {
+    allowed: "SELECT 1 FROM messages WHERE number = ? AND state = 'unread'",
+    update: "UPDATE messages SET state = 'read', handled_at = ? WHERE number = ?",
+  },
+  unread: {
+    allowed: "SELECT 1 FROM messages WHERE number = ? AND state = 'read'",
+    update: "UPDATE messages SET state = 'unread', announced = 0, handled_at = ? WHERE number = ?",
+  },
+  dismissed: {
+    allowed: "SELECT 1 FROM messages WHERE number = ? AND state != 'dismissed'",
+    update: "UPDATE messages SET state = 'dismissed', content = NULL, handled_at = ? WHERE number = ?",
+  },
+};
+
 function toStoredMessage(row: unknown): StoredMessage {
   const { number, state, received_at, content } = row as MessageRow;
   return { number, state, receivedAt: received_at, message: JSON.parse(content) as InboxMessage };
 }
 
 export class MessageStore {
+  readonly changes: ChangeLog;
   readonly #database: DatabaseSync;
 
   constructor(database: DatabaseSync) {
     this.#database = database;
+    this.changes = new ChangeLog(database);
   }
 
   add(message: InboxMessage): "accepted" | "duplicate" {
@@ -83,29 +101,30 @@ export class MessageStore {
     return row && toStoredMessage(row);
   }
 
-  markRead(numbers: number[]): void {
-    this.#forEach(numbers, "UPDATE messages SET state = 'read', handled_at = ? WHERE number = ? AND state = 'unread'", Date.now());
+  markRead(numbers: number[], by: Actor): void {
+    this.#change(numbers, "read", by);
   }
 
   /** The agent is told about these messages again. */
-  markUnread(numbers: number[]): void {
-    this.#forEach(numbers, "UPDATE messages SET state = 'unread', handled_at = ?, announced = 0 WHERE number = ? AND state = 'read'", null);
+  markUnread(numbers: number[], by: Actor): void {
+    this.#change(numbers, "unread", by);
   }
 
   /** Erases the content but keeps the ID, so a repeated push is still a duplicate. */
-  dismiss(numbers: number[]): void {
-    this.#forEach(numbers, "UPDATE messages SET state = 'dismissed', content = NULL, handled_at = ? WHERE number = ?", Date.now());
+  dismiss(numbers: number[], by: Actor): void {
+    this.#change(numbers, "dismissed", by);
   }
 
   latestNumber(): number {
     return Number(this.#database.prepare("SELECT coalesce(max(number), 0) AS latest FROM messages").get()?.latest);
   }
 
-  dismissUpTo(latest: number): number {
-    const { changes } = this.#database
-      .prepare("UPDATE messages SET state = 'dismissed', content = NULL, handled_at = ? WHERE state != 'dismissed' AND number <= ?")
-      .run(Date.now(), latest);
-    return Number(changes);
+  dismissUpTo(latest: number, by: Actor): number {
+    const numbers = this.#database
+      .prepare("SELECT number FROM messages WHERE state != 'dismissed' AND number <= ? ORDER BY number")
+      .all(latest)
+      .map(row => Number(row.number));
+    return this.#change(numbers, "dismissed", by);
   }
 
   eraseHandledBefore(time: number): void {
@@ -143,10 +162,17 @@ export class MessageStore {
       .run(Number(paused));
   }
 
-  #forEach(numbers: number[], statement: string, handledAt: number | null): void {
-    inTransaction(this.#database, () => {
-      const update = this.#database.prepare(statement);
-      for (const number of numbers) { update.run(handledAt, number); }
+  /** Returns how many messages actually changed. */
+  #change(numbers: number[], to: ChangedState, by: Actor): number {
+    return inTransaction(this.#database, () => {
+      const isAllowed = this.#database.prepare(TRANSITIONS[to].allowed);
+      const update = this.#database.prepare(TRANSITIONS[to].update);
+      const changing = numbers.filter(number => isAllowed.get(number) !== undefined);
+      for (const number of changing) {
+        this.changes.record(number, to, by);
+        update.run(Date.now(), number);
+      }
+      return changing.length;
     });
   }
 }

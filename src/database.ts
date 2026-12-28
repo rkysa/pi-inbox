@@ -2,10 +2,10 @@ import { chmodSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-const SCHEMA_VERSION = 1;
 const BUSY_TIMEOUT_MS = 2000;
 
-const SCHEMA = `
+/** Never edit a published step; add a new one. The database version is the number of steps applied. */
+const MIGRATIONS = [`
   CREATE TABLE messages (
     number INTEGER PRIMARY KEY AUTOINCREMENT,
     source TEXT NOT NULL,
@@ -30,7 +30,16 @@ const SCHEMA = `
     name TEXT PRIMARY KEY,
     value INTEGER NOT NULL
   );
-`;
+`, `
+  CREATE TABLE changes (
+    sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+    number INTEGER NOT NULL UNIQUE,
+    state TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    ref TEXT,
+    changed_at INTEGER NOT NULL
+  );
+`];
 
 export function inTransaction<T>(database: DatabaseSync, work: () => T): T {
   database.exec("BEGIN IMMEDIATE");
@@ -51,13 +60,11 @@ function schemaVersion(database: DatabaseSync): number {
 function migrate(database: DatabaseSync): void {
   inTransaction(database, () => {
     const version = schemaVersion(database);
-    if (version > SCHEMA_VERSION) {
+    if (version > MIGRATIONS.length) {
       throw new Error("The inbox database was created by a newer version of pi-inbox. Update the extension.");
     }
-    if (version === 0) {
-      database.exec(SCHEMA);
-      database.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
-    }
+    for (const step of MIGRATIONS.slice(version)) { database.exec(step); }
+    database.exec(`PRAGMA user_version = ${MIGRATIONS.length}`);
   });
 }
 

@@ -49,7 +49,7 @@ test("reading returns the whole message inside the fence and marks it read", t =
 
 test("unknown or dismissed numbers are named without failing the others", t => {
   const store = storeWith(t, message("a"), message("b"));
-  store.dismiss([2]);
+  store.dismiss([2], "user");
   const text = readMessages(store, { numbers: [1, 2, 9, 1] });
   assert.equal(text.match(/^Message #1$/gm)?.length, 1);
   assert.match(text, /Not in the inbox \(unknown or dismissed\): #2, #9/);

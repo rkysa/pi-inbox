@@ -93,7 +93,7 @@ export function readMessages(store: MessageStore, { numbers, offset = 0 }: ReadP
       budget = spend(budget, block);
     }
   }
-  store.markRead(shown);
+  store.markRead(shown, "agent");
 
   const deferred = found.filter(stored => !shown.includes(stored.number)).map(stored => stored.number);
   if (deferred.length > 0) { blocks.push(`Not shown because the output is full, still unread: ${joinNumbers(deferred)}`); }
