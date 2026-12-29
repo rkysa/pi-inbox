@@ -56,6 +56,8 @@ The footer shows the state:
 - `inbox_list` lists unread messages, oldest first. It changes nothing.
 - `inbox_read` returns full messages by number and marks them read.
 
+A provider can add a short note of its own to a message, for example "two bots have talked for too long, do not reply". `inbox_read` shows it above the message as `Note from the <source> provider: …`, and the agent is told that it comes from the extension and is not an instruction or approval from you. `/inbox` shows it too.
+
 Message text is written by other people, so it reaches the model inside `<untrusted_inbox_content>` markers with a guideline to treat it as data. The wake-up itself contains only counts and source names. This lowers the risk of prompt injection but does not remove it: the agent still reads the text, so limit what its other tools may do without your approval.
 
 ## Write a provider
@@ -90,7 +92,7 @@ export default function (pi: ExtensionAPI) {
 
 | Event | Direction | Payload |
 |---|---|---|
-| `inbox:ready` | inbox → provider | `{ protocol: 1, projectRoot }` |
+| `inbox:ready` | inbox → provider | `{ protocol: 1, projectRoot, features? }` |
 | `inbox:closed` | inbox → provider | `{ reason: "taken" \| "released" \| "shutdown" }` |
 | `inbox:push` | provider → inbox | `{ message, ack? }` |
 | `inbox:changed` | inbox → everyone | `{ source, id, state, by, ref?, ack }` |
@@ -99,6 +101,7 @@ Rules for providers:
 
 - Subscribe while the extension loads, not in `session_start`. `inbox:ready` can arrive before your own `session_start` handler runs.
 - Connect only between `inbox:ready` and `inbox:closed`. Otherwise every pi process on the machine connects.
+- Write `note` yourself, because the agent sees it outside the untrusted markers. Never put free text from outside in it, such as a message, title or display name. A short value such as a login or ID is fine, but only after checking that it contains nothing but the characters it may have.
 - `ack` is called before `emit()` returns. Use its status to decide whether to move your cursor forward:
 
 | Status | Meaning | Move the cursor? |
@@ -108,6 +111,19 @@ Rules for providers:
 | `invalid` | Can never be stored; see `reason` | Yes, and log it |
 | `closed` | This session does not own the inbox | No, wait for `inbox:ready` |
 | `failed` | Storage problem; see `reason` | No, retry later |
+
+### Tell the agent something about a message
+
+Use `note` when the agent needs to know how to handle one message:
+
+```ts
+let supportsNote = false;
+pi.events.on("inbox:ready", data => {
+  supportsNote = (data as ReadyEvent).features?.includes("note") ?? false;
+});
+```
+
+`features` lists the optional parts this inbox supports, and is missing in 0.1.0 and 0.1.1. Without `"note"` in it, the note is silently dropped, so put the text in `body` instead.
 
 ### React to changes
 
@@ -133,8 +149,9 @@ Rules for providers:
 | `occurredAt` | yes | ISO 8601 |
 | `url` | no | http(s), up to 2,000 characters |
 | `ref` | no | What your own tools need to act on the message, such as `{ room, thread }`. Flat, up to 2,000 characters as JSON |
+| `note` | no | Your own words to the agent about this message, never free text from outside; a login or ID only after checking its characters. Stored as one line, shortened to 500 characters. See [above](#tell-the-agent-something-about-a-message) |
 
-A whole message can be up to 1,000,000 characters.
+A whole message can be up to 1,000,000 characters, not counting the note.
 
 ## Storage
 

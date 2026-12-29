@@ -6,9 +6,11 @@ export const INBOX_EVENTS = {
 } as const;
 
 export const PROTOCOL_VERSION = 1;
+export const FEATURES: readonly string[] = ["note"];
 export const MAX_MESSAGE_CHARS = 1_000_000;
 export const MAX_URL_CHARS = 2_000;
 export const MAX_REF_CHARS = 2_000;
+export const MAX_NOTE_CHARS = 500;
 
 export type RefValue = string | number | boolean;
 
@@ -27,6 +29,13 @@ export interface InboxMessage {
   url?: string;
   /** What the provider's own tools need to act on the message, such as a room and thread ID. */
   ref?: Record<string, RefValue>;
+  /**
+   * What the agent should know about handling this message. It is shown outside the untrusted
+   * markers, so the provider must write it itself: never free text from outside, such as a message, title or
+   * display name; a short value such as a login or ID only after checking that it contains nothing but the
+   * characters it may have. Stored as one line, shortened to `MAX_NOTE_CHARS`.
+   */
+  note?: string;
 }
 
 export type PushResult =
@@ -49,6 +58,8 @@ export interface PushRequest {
 export interface ReadyEvent {
   protocol: number;
   projectRoot: string;
+  /** Optional parts of the protocol this inbox supports, such as "note". Older versions do not send it. */
+  features?: string[];
 }
 
 export interface ClosedEvent {
@@ -130,10 +141,15 @@ function optionalRef(input: Record<string, unknown>): Record<string, RefValue> |
   return input.ref as Record<string, RefValue>;
 }
 
+function optionalNote(input: Record<string, unknown>): string | undefined {
+  return input.note === undefined ? undefined : requireText(input, "note");
+}
+
 function toMessage(input: unknown): InboxMessage {
   if (!isRecord(input)) { throw new InvalidMessage("message must be an object"); }
   const url = optionalUrl(input);
   const ref = optionalRef(input);
+  const note = optionalNote(input);
   const message: InboxMessage = {
     source: requireLabel(input, "source"),
     kind: requireLabel(input, "kind"),
@@ -148,7 +164,7 @@ function toMessage(input: unknown): InboxMessage {
   if (JSON.stringify(message).length > MAX_MESSAGE_CHARS) {
     throw new InvalidMessage(`message is too large (over ${MAX_MESSAGE_CHARS} characters)`);
   }
-  return message;
+  return { ...message, ...(note !== undefined && { note }) };
 }
 
 export function parseMessage(input: unknown): ParsedMessage {

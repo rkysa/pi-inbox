@@ -49,7 +49,7 @@ function project(t: TestContext) {
 test("the first session owns the inbox, connects providers and gets the tools", t => {
   const { open } = project(t);
   const { log } = open();
-  assert.deepEqual(log.ready, [{ protocol: 1, projectRoot: "/p" }]);
+  assert.deepEqual(log.ready, [{ protocol: 1, projectRoot: "/p", features: ["note"] }]);
   assert.equal(log.tools, true);
   assert.equal(log.status, "inbox ● 0 unread");
 });
@@ -81,6 +81,19 @@ test("a burst wakes an idle agent once, with counts and no message text", t => {
   assert.doesNotMatch(log.announcements[0]!, /IGNORE|Mallory/);
   wait(wakeDelay * 5);
   assert.equal(log.announcements.length, 1, "unread messages the agent ignores must not wake it again");
+});
+
+test("a pushed note is stored clean and short, and stays out of the wake-up", t => {
+  const { open, wait } = project(t);
+  const { push, log, store } = open();
+  assert.deepEqual(push("a", { note: ` Stop\n${"x".repeat(600)}` }), { status: "accepted" });
+  assert.deepEqual(push("b", { note: " \n " }), { status: "accepted" });
+  assert.deepEqual(push("c", { note: 5 }), { status: "invalid", reason: "note must be text" });
+  assert.equal(store.find(1)?.message.note, `Stop ${"x".repeat(494)}…`);
+  assert.deepEqual(store.find(2)?.message, message("b"));
+  wait(BATCH_MS);
+  assert.equal(log.announcements.length, 1);
+  assert.doesNotMatch(nth(log.announcements, 0), /Stop/);
 });
 
 test("a steady stream cannot postpone the wake-up forever", t => {
