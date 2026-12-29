@@ -2,6 +2,7 @@ import type { KeybindingsManager, Theme } from "@earendil-works/pi-coding-agent"
 import { truncateToWidth, wrapTextWithAnsi, type Component } from "@earendil-works/pi-tui";
 import type { MessageStore, StoredMessage } from "./message-store.ts";
 import { bodyColumns, bodyRows, frame, type KeyHint } from "./panel-frame.ts";
+import { noteLine } from "./provider-note.ts";
 import type { InboxStatus } from "./status-line.ts";
 import { oneLine, plainText } from "./text.ts";
 
@@ -43,11 +44,13 @@ function describeStatus({ role, ownerName, unread, paused }: InboxStatus): strin
   return `${owner} · ${unread} unread${paused ? " · wake-ups paused" : ""}`;
 }
 
-function detailText({ message }: StoredMessage): string {
+function detailText({ message }: StoredMessage, theme: Theme): string {
+  const note = noteLine(message);
   return [
     oneLine(message.title, MAX_TITLE),
     `From ${oneLine(message.sender, 200)} · ${new Date(message.occurredAt).toLocaleString()}`,
     ...(message.url ? [plainText(message.url)] : []),
+    ...(note ? ["", theme.fg("accent", note)] : []),
     "",
     plainText(message.body).replaceAll("\t", "  "),
   ].join("\n");
@@ -201,7 +204,7 @@ export class InboxPanel implements Component {
 
   #wrap(stored: StoredMessage, width: number): string[] {
     if (this.#wrapped?.number !== stored.number || this.#wrapped.width !== width) {
-      this.#wrapped = { number: stored.number, width, lines: wrapTextWithAnsi(detailText(stored), width) };
+      this.#wrapped = { number: stored.number, width, lines: wrapTextWithAnsi(detailText(stored, this.#options.theme), width) };
     }
     return this.#wrapped.lines;
   }

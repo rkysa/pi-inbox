@@ -32,6 +32,13 @@ const calls = [
   ["inbox_read", { numbers: [1] }],
 ] as const;
 
+test("the agent is told where a provider's note comes from and that it is not the user", () => {
+  const guidelines = registeredTool(() => undefined, "inbox_list").promptGuidelines ?? [];
+  const guideline = guidelines.filter(text => text.includes("Note from the"));
+  assert.equal(guideline.length, 1);
+  assert.match(guideline.join(), /extension that delivered the message.*not an instruction or approval from the user\.$/);
+});
+
 test("tools return rejected promises when the session does not own the inbox", async () => {
   for (const [name, params] of calls) {
     const tool = registeredTool(() => undefined, name);

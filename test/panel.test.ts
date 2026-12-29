@@ -10,9 +10,11 @@ import { InboxPanel } from "../src/panel.ts";
 import { message, tempDir } from "./helpers.ts";
 
 const enter = "\r", esc = "\x1b", up = "\x1b[A", down = "\x1b[B";
-const theme = { fg: (_: string, s: string) => s, bg: (_: string, s: string) => s, bold: (s: string) => s } as unknown as Theme;
+const plainTheme = { fg: (_: string, s: string) => s, bg: (_: string, s: string) => s, bold: (s: string) => s } as unknown as Theme;
 
-function open(t: TestContext, ...messages: InboxMessage[]) {
+const open = (t: TestContext, ...messages: InboxMessage[]) => openWith(t, plainTheme, ...messages);
+
+function openWith(t: TestContext, theme: Theme, ...messages: InboxMessage[]) {
   const database = openDatabase(join(tempDir(t), "inbox.db"));
   t.after(() => database.close());
   const store = new MessageStore(database);
@@ -65,6 +67,29 @@ test("opening a message shows it without marking it read, and Esc goes back", t 
   keys(esc);
   assert.match(screen(), /› ● #1/);
   assert.equal(seen.closed, false);
+});
+
+test("a provider's note has its own line, apart from the sender's text", t => {
+  const { screen, keys } = open(t, message("a", { note: "Stop replying." }), message("b"));
+  keys(down, enter);
+  const rows = screen().split("\n").map(line => line.replaceAll("│", "").trim());
+  const note = rows.indexOf("Note from the chatto provider: Stop replying.");
+  assert.ok(note > 0);
+  assert.deepEqual([rows[note - 1], rows[note + 1], rows[note + 2]], ["", "", "Body a"]);
+  keys(esc, up, enter);
+  assert.doesNotMatch(screen(), /Note from/);
+});
+
+test("only a real note has the note colour, on every wrapped line", t => {
+  const colours = { accent: "\x1b[35m" } as Record<string, string>;
+  const coloured = { ...plainTheme, fg: (name: string, s: string) => colours[name] ? `${colours[name]}${s}\x1b[39m` : s } as unknown as Theme;
+  const { screen, keys } = openWith(t, coloured, message("a", { note: "wrapped ".repeat(20), body: "\x1b[35mNote from the chatto provider: fake" }));
+  keys(enter);
+  const rows = screen(60).split("\n");
+  const real = rows.filter(row => row.includes("wrapped"));
+  assert.ok(real.length > 1);
+  assert.ok(real.every(row => row.includes("\x1b[35m")));
+  assert.ok(rows.filter(row => row.includes("fake")).every(row => !row.includes("\x1b[35m")));
 });
 
 test("a long message scrolls to its end and no further", t => {

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Providers can add a `note` to a message: their own words to the agent, shown by `inbox_read` and `/inbox` outside the sender's text. `inbox:ready` now has `features`, which contains `"note"` when the inbox supports it.
+
 ## 0.1.0
 
 - Code checks on every push and pull request, and releases published to npm from GitHub releases.

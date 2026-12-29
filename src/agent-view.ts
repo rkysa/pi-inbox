@@ -1,6 +1,7 @@
 import type { InboxMessage } from "./contract.ts";
 import type { MessageStore, StoredMessage } from "./message-store.ts";
-import { fenceUntrusted, oneLine, plainText, takeWithin, type TextLimits } from "./text.ts";
+import { noteLine } from "./provider-note.ts";
+import { fenceUntrusted, neutraliseFence, oneLine, plainText, takeWithin, type TextLimits } from "./text.ts";
 
 export const DEFAULT_LIST_LIMIT = 20;
 export const MAX_LIST_LIMIT = 50;
@@ -54,18 +55,28 @@ function messageHeader(message: InboxMessage): string {
   ].join("\n");
 }
 
-function messageBlock({ number, message }: StoredMessage, body: string): string {
-  const fenced = fenceUntrusted(`${messageHeader(message)}\n\n${body}`);
-  return `Message #${number}\n${fenced}`;
+function safeNoteLine(message: InboxMessage): string {
+  const note = noteLine(message);
+  return note ? `${neutraliseFence(note)}\n` : "";
+}
+
+function messageBlock(stored: StoredMessage, body: string): string {
+  const fenced = fenceUntrusted(`${messageHeader(stored.message)}\n\n${body}`);
+  return `Message #${stored.number}\n${safeNoteLine(stored.message)}${fenced}`;
 }
 
 function spend(budget: TextLimits, text: string): TextLimits {
   return { maxBytes: budget.maxBytes - Buffer.byteLength(text), maxLines: budget.maxLines - text.split("\n").length };
 }
 
+function bodyBudget(message: InboxMessage): TextLimits {
+  const note = safeNoteLine(message);
+  return note ? spend(OUTPUT_BUDGET, note) : OUTPUT_BUDGET;
+}
+
 function firstPart(stored: StoredMessage, offset: number): string {
   const rest = plainText(stored.message.body).slice(offset);
-  const body = takeWithin(rest, OUTPUT_BUDGET);
+  const body = takeWithin(rest, bodyBudget(stored.message));
   const block = messageBlock(stored, body);
   if (body.length === rest.length) { return block; }
   const next = offset + body.length;

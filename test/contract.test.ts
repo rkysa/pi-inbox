@@ -13,6 +13,14 @@ test("timestamps are normalised to UTC and unknown fields are dropped", () => {
   assert.deepEqual(parsed, { ok: true, message: message("1") });
 });
 
+test("a note never makes a message too large", () => {
+  const largest = message("1");
+  largest.body = "x".repeat(MAX_MESSAGE_CHARS - JSON.stringify({ ...largest, body: "" }).length);
+  assert.deepEqual(parseMessage(largest), { ok: true, message: largest });
+  const noted = { ...largest, note: "n".repeat(MAX_MESSAGE_CHARS) };
+  assert.deepEqual(parseMessage(noted), { ok: true, message: noted });
+});
+
 const rejected: [string, unknown, RegExp][] = [
   ["not an object", "hello", /object/],
   ["an uppercase source", message("1", { source: "Chatto Mail" }), /source/],
@@ -23,6 +31,7 @@ const rejected: [string, unknown, RegExp][] = [
   ["a missing sender", { ...message("1"), sender: undefined }, /sender/],
   ["an unreadable date", message("1", { occurredAt: "yesterday" }), /occurredAt/],
   ["a script url", message("1", { url: "javascript:alert(1)" }), /url/],
+  ["a note that is not text", { ...message("1"), note: 5 }, /note must be text/],
   ["a nested ref", { ...message("1"), ref: { room: { id: 1 } } }, /ref/],
   ["an oversized url", message("1", { url: `https://x.example/${"u".repeat(2_000)}` }), /url/],
   ["an oversized ref", message("1", { ref: { data: "r".repeat(2_000) } }), /ref/],

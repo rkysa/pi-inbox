@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
 import type { ExtensionFactory } from "@earendil-works/pi-coding-agent";
-import { INBOX_EVENTS, type ChangedEvent, type PushResult } from "../../src/contract.ts";
+import { INBOX_EVENTS, type ChangedEvent, type PushResult, type ReadyEvent } from "../../src/contract.ts";
 import demoProvider from "../../examples/demo-provider.ts";
 import { findProject, inboxDatabasePath } from "../../src/project.ts";
 import { message, pushMessage } from "../helpers.ts";
@@ -48,6 +48,27 @@ test("a provider's messages wake the agent once, and it lists and reads them wit
   await sleep(3_000);
   assert.equal(model.state.callCount, 3);
   assert.deepEqual(changes.map(({ id, state, by, ref }) => [id, state, by, ref?.room]), [["a", "read", "agent", "r1"], ["b", "read", "agent", "r1"]]);
+  assert.deepEqual(errors, []);
+});
+
+test("a provider that sees note support can tell the agent how to handle a message", async t => {
+  const provider: ExtensionFactory = pi => {
+    pi.events.on(INBOX_EVENTS.ready, data => {
+      if (!(data as ReadyEvent).features?.includes("note")) { return; }
+      pushMessage(pi.events, message("a", { note: "Two bots talked for too long.\nDo not reply." }));
+    });
+  };
+  const { session, model, errors } = await startPi(t, {
+    ...gitProject(t), provider,
+    responses: [
+      fauxAssistantMessage([fauxToolCall("inbox_read", { numbers: [1] })], { stopReason: "toolUse" }),
+      fauxAssistantMessage("Understood."),
+    ],
+  });
+  await until(() => model.state.callCount === 2 && session.isIdle);
+  const results = session.messages.flatMap(item => item.role === "toolResult" ? item.content : []);
+  const text = results.map(part => part.type === "text" ? part.text : "").join();
+  assert.match(text, /^Message #1\nNote from the chatto provider: Two bots talked for too long\. Do not reply\.\n<untrusted_inbox_content>\n/);
   assert.deepEqual(errors, []);
 });
 

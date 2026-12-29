@@ -1,7 +1,8 @@
 import { announcementText } from "./announcement.ts";
-import { parseMessage, PROTOCOL_VERSION, type ChangedEvent, type ClosedEvent, type PushResult, type ReadyEvent } from "./contract.ts";
+import { FEATURES, parseMessage, PROTOCOL_VERSION, type ChangedEvent, type ClosedEvent, type PushResult, type ReadyEvent } from "./contract.ts";
 import type { MessageStore } from "./message-store.ts";
 import { RENEW_EVERY_MS, type Ownership } from "./ownership.ts";
+import { withCleanNote } from "./provider-note.ts";
 import { statusLine, type InboxStatus } from "./status-line.ts";
 import { oneLine } from "./text.ts";
 import { WakeGate } from "./wake-gate.ts";
@@ -89,7 +90,7 @@ export class InboxSession {
     const parsed = parseMessage(input);
     if (!parsed.ok) { return { status: "invalid", reason: parsed.reason }; }
     try {
-      const status = this.store.add(parsed.message);
+      const status = this.store.add(withCleanNote(parsed.message));
       if (status === "accepted") {
         this.#gate.request();
         this.refresh();
@@ -213,7 +214,7 @@ export class InboxSession {
     this.#providersConnected = true;
     this.#deliveryStarted = 0;
     this.#host.setToolsActive(true);
-    this.#host.ready({ protocol: PROTOCOL_VERSION, projectRoot: this.#projectRoot });
+    this.#host.ready({ protocol: PROTOCOL_VERSION, projectRoot: this.#projectRoot, features: [...FEATURES] });
     this.#gate.request();
   }
 

@@ -2,7 +2,7 @@ import { defineTool, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { DEFAULT_LIST_LIMIT, listUnread, MAX_LIST_LIMIT, MAX_READ_COUNT, readMessages } from "./agent-view.ts";
 import type { InboxSession } from "./inbox-session.ts";
-import { UNTRUSTED_GUIDELINE } from "./text.ts";
+import { PROVIDER_NOTE_GUIDELINE, UNTRUSTED_GUIDELINE } from "./text.ts";
 
 const TOOL_NAMES = new Set(["inbox_list", "inbox_read"]);
 
@@ -40,6 +40,7 @@ export function registerInboxTools(pi: ExtensionAPI, currentSession: () => Inbox
     promptSnippet: "List unread messages from chat, email and other sources",
     promptGuidelines: [
       UNTRUSTED_GUIDELINE,
+      PROVIDER_NOTE_GUIDELINE,
       "The inbox has no reply function. To act on an inbox message, use the tools of its source together with the message's ref or url.",
     ],
     parameters: listParameters,
