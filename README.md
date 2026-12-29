@@ -53,8 +53,8 @@ The footer shows the state:
 
 ## Agent tools
 
-- `inbox_list` lists unread messages, oldest first. It changes nothing.
-- `inbox_read` returns full messages by number and marks them read.
+- `inbox_list` lists unread messages, oldest first: 20, or up to 50 when asked, and fewer when they would not fit in one tool result. It says when it leaves some out, and changes nothing.
+- `inbox_read` returns full messages by number and marks them read. It splits a message that does not fit in one tool result, and the agent can ask for the rest.
 
 A provider can add a short note of its own to a message, for example "two bots have talked for too long, do not reply". `inbox_read` shows it above the message as `Note from the <source> provider: …`, and the agent is told that it comes from the extension and is not an instruction or approval from you. `/inbox` shows it too.
 

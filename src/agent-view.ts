@@ -11,6 +11,8 @@ const MAX_TITLE = 200;
 const MAX_SENDER = 100;
 /** Below pi's limit for tool output (50 KB, 2000 lines), leaving room for the first header and the closing notes. */
 const OUTPUT_BUDGET: TextLimits = { maxBytes: 36_000, maxLines: 1_700 };
+/** Below the same limit, leaving room for the heading and the fence. */
+const LIST_BUDGET: TextLimits = { maxBytes: 50_000, maxLines: 1_700 };
 
 export interface ListParams {
   source?: string;
@@ -25,22 +27,39 @@ export interface ReadParams {
 const joinNumbers = (numbers: number[]): string => numbers.map(number => `#${number}`).join(", ");
 
 function listLine({ number, message }: StoredMessage): string {
-  return [
+  return neutraliseFence([
     `#${number} ${message.source}/${message.kind}`,
     `from ${oneLine(message.sender, MAX_SENDER)}`,
     message.occurredAt,
     oneLine(message.title, MAX_TITLE),
-  ].join(" · ");
+  ].join(" · "));
+}
+
+function spend(budget: TextLimits, text: string): TextLimits {
+  return { maxBytes: budget.maxBytes - Buffer.byteLength(text), maxLines: budget.maxLines - text.split("\n").length };
+}
+
+/** Stops at the first message whose text no longer fits. */
+function renderWithin(budget: TextLimits, messages: StoredMessage[], render: (stored: StoredMessage) => string): string[] {
+  const texts: string[] = [];
+  let left = budget;
+  for (const stored of messages) {
+    const text = render(stored);
+    left = spend(left, text);
+    if (left.maxBytes < 0 || left.maxLines < 0) { break; }
+    texts.push(text);
+  }
+  return texts;
 }
 
 export function listUnread(store: MessageStore, { source, limit = DEFAULT_LIST_LIMIT }: ListParams): string {
   const total = store.unreadCount(source);
   const from = source === undefined ? "" : ` from ${source}`;
   if (total === 0) { return `No unread messages${from}.`; }
-  const shown = store.unread({ source, limit });
+  const lines = renderWithin(LIST_BUDGET, store.unread({ source, limit }), listLine);
   const heading = `${total} unread ${total === 1 ? "message" : "messages"}${from}, oldest first.`;
-  const leftOut = shown.length < total ? ` Showing the first ${shown.length}.` : "";
-  return `${heading}${leftOut}\n${fenceUntrusted(shown.map(listLine).join("\n"))}`;
+  const leftOut = lines.length < total ? ` Showing the first ${lines.length}.` : "";
+  return `${heading}${leftOut}\n${fenceUntrusted(lines.join("\n"))}`;
 }
 
 function messageHeader(message: InboxMessage): string {
@@ -65,10 +84,6 @@ function messageBlock(stored: StoredMessage, body: string): string {
   return `Message #${stored.number}\n${safeNoteLine(stored.message)}${fenced}`;
 }
 
-function spend(budget: TextLimits, text: string): TextLimits {
-  return { maxBytes: budget.maxBytes - Buffer.byteLength(text), maxLines: budget.maxLines - text.split("\n").length };
-}
-
 function bodyBudget(message: InboxMessage): TextLimits {
   const note = safeNoteLine(message);
   return note ? spend(OUTPUT_BUDGET, note) : OUTPUT_BUDGET;
@@ -91,23 +106,15 @@ export function readMessages(store: MessageStore, { numbers, offset = 0 }: ReadP
   const [first, ...others] = found;
 
   const blocks: string[] = [];
-  const shown: number[] = [];
   if (first) {
     const firstBlock = firstPart(first, offset);
-    blocks.push(firstBlock);
-    shown.push(first.number);
-    let budget = spend(OUTPUT_BUDGET, firstBlock);
-    for (const stored of others) {
-      const block = messageBlock(stored, plainText(stored.message.body));
-      if (takeWithin(block, budget).length < block.length) { break; }
-      blocks.push(block);
-      shown.push(stored.number);
-      budget = spend(budget, block);
-    }
+    const renderWhole = (stored: StoredMessage) => messageBlock(stored, plainText(stored.message.body));
+    blocks.push(firstBlock, ...renderWithin(spend(OUTPUT_BUDGET, firstBlock), others, renderWhole));
   }
-  store.markRead(shown, "agent");
+  const foundNumbers = found.map(stored => stored.number);
+  store.markRead(foundNumbers.slice(0, blocks.length), "agent");
 
-  const deferred = found.filter(stored => !shown.includes(stored.number)).map(stored => stored.number);
+  const deferred = foundNumbers.slice(blocks.length);
   if (deferred.length > 0) { blocks.push(`Not shown because the output is full, still unread: ${joinNumbers(deferred)}`); }
   if (missing.length > 0) { blocks.push(`Not in the inbox (unknown or dismissed): ${joinNumbers(missing)}`); }
   return blocks.join("\n\n");
