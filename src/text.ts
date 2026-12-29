@@ -105,7 +105,7 @@ export interface TextLimits {
   maxLines: number;
 }
 
-/** The longest beginning of `text` that fits both limits once its markers are escaped. */
+/** The longest beginning of `text` that fits both limits when every marker, even one cut off at the end, counts as escaped. */
 export function takeWithin(text: string, { maxBytes, maxLines }: TextLimits): string {
   const markers = new Set(Array.from(text.matchAll(UNTRUSTED_MARKER), ({ index }) => index));
   let end = 0, bytes = 0, lines = 1;
