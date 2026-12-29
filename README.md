@@ -123,7 +123,7 @@ pi.events.on("inbox:ready", data => {
 });
 ```
 
-`features` lists the optional parts this inbox supports, and is missing in version 0.1.0. Without `"note"` in it, the note is silently dropped, so put the text in `body` instead.
+`features` lists the optional parts this inbox supports, and is missing in 0.1.0 and 0.1.1. Without `"note"` in it, the note is silently dropped, so put the text in `body` instead.
 
 ### React to changes
 
