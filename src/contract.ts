@@ -31,8 +31,9 @@ export interface InboxMessage {
   ref?: Record<string, RefValue>;
   /**
    * What the agent should know about handling this message. It is shown outside the untrusted
-   * markers, so use only text the provider wrote itself, never text from the sender. Stored as one line,
-   * shortened to `MAX_NOTE_CHARS`.
+   * markers, so the provider must write it itself: never free text from outside, such as a message, title or
+   * display name; a short value such as a login or ID only after checking that it contains nothing but the
+   * characters it may have. Stored as one line, shortened to `MAX_NOTE_CHARS`.
    */
   note?: string;
 }

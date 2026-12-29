@@ -101,7 +101,7 @@ Rules for providers:
 
 - Subscribe while the extension loads, not in `session_start`. `inbox:ready` can arrive before your own `session_start` handler runs.
 - Connect only between `inbox:ready` and `inbox:closed`. Otherwise every pi process on the machine connects.
-- Put only text you wrote yourself in `note`, never text from the sender, not even a name or a title. The agent sees it outside the untrusted markers.
+- Write `note` yourself, because the agent sees it outside the untrusted markers. Never put free text from outside in it, such as a message, title or display name. A short value such as a login or ID is fine, but only after checking that it contains nothing but the characters it may have.
 - `ack` is called before `emit()` returns. Use its status to decide whether to move your cursor forward:
 
 | Status | Meaning | Move the cursor? |
@@ -149,7 +149,7 @@ pi.events.on("inbox:ready", data => {
 | `occurredAt` | yes | ISO 8601 |
 | `url` | no | http(s), up to 2,000 characters |
 | `ref` | no | What your own tools need to act on the message, such as `{ room, thread }`. Flat, up to 2,000 characters as JSON |
-| `note` | no | Your own words to the agent about this message, never the sender's. Stored as one line, shortened to 500 characters. See [above](#tell-the-agent-something-about-a-message) |
+| `note` | no | Your own words to the agent about this message, never free text from outside; a login or ID only after checking its characters. Stored as one line, shortened to 500 characters. See [above](#tell-the-agent-something-about-a-message) |
 
 A whole message can be up to 1,000,000 characters, not counting the note.
 
