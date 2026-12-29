@@ -67,7 +67,7 @@ Follow the `chatto` skill that comes with the pi-chatto extension. This project'
 - Almost no code comments; names and types should explain the code.
 - Unrelated problems go in separate commits or PRs.
 - The checks to run before opening a PR are `npm ci`, `npm run typecheck`, `npm run test:coverage`, `npm run test:integration` and `npm pack --dry-run`, and then the PR's own checks including SonarQube.
-- Tests and manual trials never use the real inbox. The test helpers use temporary folders. For a manual trial, start pi in a temporary project folder outside any checkout, or set `PI_CODING_AGENT_DIR` to a temporary folder (not enough in a linked worktree, which never has an inbox). Delete the test inbox afterwards.
+- Tests and manual trials never use the real inbox. The test helpers use temporary folders. For a manual trial, start pi in a temporary project folder outside any checkout, with absolute `-e` paths to the extensions, or set `PI_CODING_AGENT_DIR` to a temporary folder (not enough in a linked worktree, which never has an inbox). Delete the test inbox afterwards.
 - `src/contract.ts` is the public contract. Changes to it must stay compatible with existing providers, and [Write a provider](README.md#write-a-provider) is updated with it.
 - After failing at the same thing twice, stop and report evidence, hypotheses and options.
 - Update `CHANGELOG.md` and `README.md` when users notice the change.
