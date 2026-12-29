@@ -80,3 +80,10 @@ test("takeWithin respects both limits and never splits a character", () => {
   assert.equal(takeWithin("ab👍cd", { maxBytes: 5, maxLines: 5 }), "ab");
   assert.equal(takeWithin("ab👍cd", { maxBytes: 6, maxLines: 5 }), "ab👍");
 });
+
+test("takeWithin counts a marker as long as it is inside the fence", () => {
+  assert.equal(takeWithin("a<untrusted_inbox_content", { maxBytes: 28, maxLines: 5 }), "a<untrusted_inbox_content");
+  assert.equal(takeWithin("a<untrusted_inbox_content", { maxBytes: 27, maxLines: 5 }), "a<untrusted_inbox_conten");
+  assert.equal(takeWithin("a</UNTRUSTED_INBOX_CONTENT", { maxBytes: 4, maxLines: 5 }), "a");
+  assert.equal(takeWithin("a<b", { maxBytes: 3, maxLines: 5 }), "a<b");
+});

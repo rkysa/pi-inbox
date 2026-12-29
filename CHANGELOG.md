@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Providers can add a `note` to a message: their own words to the agent, shown by `inbox_read` and `/inbox` outside the sender's text. `inbox:ready` now has `features`, which contains `"note"` when the inbox supports it.
+- `inbox_read` and `inbox_list` stay within pi's limit for tool output for every message. Before, a long message full of untrusted-content markers, or a listing of 50 messages with long titles in emoji, could be cut off by pi.
 
 ## 0.1.0
 
